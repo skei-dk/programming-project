@@ -20,6 +20,12 @@ public class PlayerMovement : MonoBehaviour
     // maxFallSpeed: fall speed limit. Lower = slower, floatier fall; higher = faster drop.
     public float maxFallSpeed = 18f;
 
+    [Header("Jump forgiveness")]
+    // coyoteTime: seconds after walking off a ledge when you can still jump. Higher = more forgiving; 0 = off.
+    public float coyoteTime = 0.1f;
+    // jumpBufferTime: seconds a Space press is remembered before landing. Higher = earlier presses still jump; 0 = off.
+    public float jumpBufferTime = 0.1f;
+
     [Header("Ground check")]
     // groundLayer: layers that count as ground (set to Ground).
     public LayerMask groundLayer;
@@ -28,6 +34,7 @@ public class PlayerMovement : MonoBehaviour
 
     Rigidbody2D rb;
     BoxCollider2D col;
+    float coyoteTimer, bufferTimer;
 
     void Awake()
     {
@@ -44,11 +51,21 @@ public class PlayerMovement : MonoBehaviour
         if (Keyboard.current.dKey.isPressed) x += 1;
         rb.linearVelocity = new Vector2(x * moveSpeed, rb.linearVelocity.y);
 
-        // Jump: only from the ground; start speed is chosen to reach exactly jumpHeight
-        if (Keyboard.current.spaceKey.wasPressedThisFrame && IsGrounded())
+        // Coyote time: refresh the timer while standing, count down in the air
+        if (IsGrounded() && rb.linearVelocity.y <= 0.01f) coyoteTimer = coyoteTime;
+        else coyoteTimer -= Time.deltaTime;
+
+        // Jump buffer: remember the Space press for a short time
+        if (Keyboard.current.spaceKey.wasPressedThisFrame) bufferTimer = jumpBufferTime;
+        else bufferTimer -= Time.deltaTime;
+
+        // Jump: start speed is chosen to reach exactly jumpHeight
+        if (bufferTimer > 0f && coyoteTimer > 0f)
         {
             float g = Physics2D.gravity.magnitude * riseGravity;
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, Mathf.Sqrt(2f * g * jumpHeight));
+            bufferTimer = 0f;
+            coyoteTimer = 0f;
         }
 
         // Gravity by phase: hang at the peak, rise, fall
