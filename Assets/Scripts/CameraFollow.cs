@@ -8,8 +8,10 @@ public class CameraFollow : MonoBehaviour
     public Rigidbody2D target;
 
     [Header("Follow")]
-    // smoothTime: how long the camera takes to catch up. Higher = more lag; 0 = no lag.
+    // smoothTime: how long the camera takes to catch up while moving. Higher = more lag; 0 = no lag.
     public float smoothTime = 0.15f;
+    // stopSmoothTime: how long the camera takes to settle after the player stops. Higher = gentler, slower settle.
+    public float stopSmoothTime = 0.35f;
     // catchUpDistance: if the player is farther than this, the camera catches up faster. Lower = speeds up sooner.
     public float catchUpDistance = 3f;
     // catchUpSmoothTime: lag while catching up. Lower = snaps back faster.
@@ -45,9 +47,12 @@ public class CameraFollow : MonoBehaviour
     {
         if (target == null) return;
 
-        // Follow with a little lag; catch up faster when far behind
+        // Follow with a little lag; catch up faster when far behind, settle gently when stopped
         Vector3 goal = Goal();
-        float time = Vector2.Distance(basePos, goal) > catchUpDistance ? catchUpSmoothTime : smoothTime;
+        bool isMoving = target.linearVelocity.sqrMagnitude > 0.01f;
+        float time = Vector2.Distance(basePos, goal) > catchUpDistance
+            ? catchUpSmoothTime
+            : (isMoving ? smoothTime : stopSmoothTime);
         basePos = Vector3.SmoothDamp(basePos, goal, ref velocity, time);
 
         DetectLanding();
