@@ -34,12 +34,16 @@ public class PlayerMovement : MonoBehaviour
 
     Rigidbody2D rb;
     BoxCollider2D col;
+    SpriteRenderer sr;
+    Animator anim;
     float coyoteTimer, bufferTimer;
 
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         col = GetComponent<BoxCollider2D>();
+        sr = GetComponent<SpriteRenderer>();
+        anim = GetComponent<Animator>();
         // Zero friction so the player slides down walls instead of sticking to them
         col.sharedMaterial = new PhysicsMaterial2D("NoFriction") { friction = 0f };
     }
@@ -77,6 +81,19 @@ public class PlayerMovement : MonoBehaviour
         // Clamp fall speed
         if (vy < -maxFallSpeed)
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, -maxFallSpeed);
+
+        // Flip sprite horizontally to face movement direction
+        if (sr != null && x != 0)
+            sr.flipX = x < 0;
+
+        // Update Animator parameters
+        if (anim != null)
+        {
+            bool grounded = IsGrounded() && rb.linearVelocity.y <= 0.01f;
+            anim.SetFloat("Speed", Mathf.Abs(rb.linearVelocity.x));
+            anim.SetBool("IsGrounded", grounded);
+            anim.SetFloat("VelocityY", rb.linearVelocity.y);
+        }
     }
 
     // Casts the player box slightly down and checks if it hits ground
