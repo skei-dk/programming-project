@@ -1466,7 +1466,7 @@ MonoBehaviour:
     m_Bits: 8
   lineWidth: 0.0625
   pullSpeed: 16
-  stopDistance: 2
+  stopDistance: 0.6
   maxPullTime: 5
   breakHangTime: 0.3
 --- !u!120 &2017298584
