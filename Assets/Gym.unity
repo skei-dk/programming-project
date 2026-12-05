@@ -1458,17 +1458,24 @@ MonoBehaviour:
   maxDistance: 20
   fullChargeTime: 1.5
   chargeDot: {fileID: 1874049431}
-  handSpeed: 35
+  handSpeed: 25
+  minFlySpeed: 6
+  slowdownStart: 0.25
+  slowdownCurve: 1.5
   grabRange: 5
   bounceDistance: 1.5
   hookLayer:
     serializedVersion: 2
     m_Bits: 8
   lineWidth: 0.0625
-  pullSpeed: 16
+  returnStartSpeed: 6
+  returnAcceleration: 120
+  pullStartSpeed: 5
+  pullSpeed: 12
+  pullAccelStart: 0.15
+  pullAccelCurve: 0.5
   stopDistance: 0.6
   maxPullTime: 5
-  breakHangTime: 0.3
 --- !u!120 &2017298584
 LineRenderer:
   serializedVersion: 3

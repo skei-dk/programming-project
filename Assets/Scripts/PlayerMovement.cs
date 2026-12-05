@@ -53,7 +53,12 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
-        if (controlsLocked) return;
+        if (controlsLocked)
+        {
+            coyoteTimer = 0f;
+            bufferTimer = 0f;
+            return;
+        }
 
         float x = 0;
         if (Keyboard.current.aKey.isPressed) x -= 1;
