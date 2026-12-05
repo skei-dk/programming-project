@@ -60,16 +60,18 @@ public class GrappleHook : MonoBehaviour
     State state = State.Idle;
 
     PlayerMovement player;
+    WallHang wallHang;
     Rigidbody2D rb;
     LineRenderer line;
     ButtonControl heldButton;
 
     float chargeStart, charge, throwDistance, traveled, timer, returnSpeed, pullStartDistance;
-    Vector2 handPos, dir, hookPoint, lastPos;
+    Vector2 handPos, dir, hookPoint, hookNormal, lastPos;
 
     void Awake()
     {
         player = GetComponent<PlayerMovement>();
+        wallHang = GetComponent<WallHang>();
         rb = GetComponent<Rigidbody2D>();
         line = GetComponent<LineRenderer>();
         line.positionCount = 2;
@@ -149,6 +151,8 @@ public class GrappleHook : MonoBehaviour
             rb.linearVelocity = Vector2.zero;
             Unlock();
             StartReturn();
+            // Reached a wall: stick to it (floor or ceiling = just let go)
+            if (wallHang != null && (dist <= stopDistance || stuck)) wallHang.TryAttach(hookNormal);
             return;
         }
         lastPos = rb.position;
@@ -193,7 +197,7 @@ public class GrappleHook : MonoBehaviour
         {
             handPos = hit.point;
             float leftover = throwDistance - traveled - hit.distance;
-            if (leftover <= grabRange) Grab(hit.point);
+            if (leftover <= grabRange) Grab(hit.point, hit.normal);
             else Bounce(hit.normal);
             return;
         }
@@ -202,9 +206,11 @@ public class GrappleHook : MonoBehaviour
         if (traveled >= throwDistance - 0.001f) StartReturn(); // missed
     }
 
-    void Grab(Vector2 point)
+    void Grab(Vector2 point, Vector2 normal)
     {
+        if (wallHang != null) wallHang.Detach();
         hookPoint = point;
+        hookNormal = normal;
         pullStartDistance = Vector2.Distance(rb.position, point);
         timer = 0f;
         lastPos = rb.position + Vector2.one * 100f;

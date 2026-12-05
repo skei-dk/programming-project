@@ -1011,6 +1011,7 @@ GameObject:
   - component: {fileID: 2017298582}
   - component: {fileID: 2017298584}
   - component: {fileID: 2017298583}
+  - component: {fileID: 2017298585}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -1230,16 +1231,23 @@ MonoBehaviour:
   fullChargeTime: 1
   chargeDot: {fileID: 0}
   handSpeed: 35
+  minFlySpeed: 6
+  slowdownStart: 0.25
+  slowdownCurve: 1.5
   grabRange: 3
   bounceDistance: 1.5
   hookLayer:
     serializedVersion: 2
     m_Bits: 8
   lineWidth: 0.0625
+  returnStartSpeed: 6
+  returnAcceleration: 120
+  pullStartSpeed: 5
   pullSpeed: 16
+  pullAccelStart: 0.15
+  pullAccelCurve: 1.6
   stopDistance: 0.6
   maxPullTime: 1.5
-  breakHangTime: 0.15
 --- !u!120 &2017298584
 LineRenderer:
   serializedVersion: 3
@@ -1350,6 +1358,23 @@ LineRenderer:
   m_UseWorldSpace: 1
   m_Loop: 0
   m_ApplyActiveColorSpace: 1
+--- !u!114 &2017298585
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2017298576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89eed57c5e584ad45acfa2216516ec6a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WallHang
+  climbJumpHeight: 3
+  kickOffHeight: 2
+  kickOffSpeed: 9
+  kickOffControlDelay: 0.2
+  minWallSteepness: 0.7
 --- !u!1 &2121052296
 GameObject:
   m_ObjectHideFlags: 0
