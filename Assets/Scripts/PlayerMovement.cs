@@ -107,7 +107,7 @@ public class PlayerMovement : MonoBehaviour
     }
 
     // Casts the player box slightly down and checks if it hits ground
-    bool IsGrounded()
+    public bool IsGrounded()
     {
         return Physics2D.BoxCast(col.bounds.center, col.bounds.size, 0f,
                                  Vector2.down, groundCheckDistance, groundLayer);

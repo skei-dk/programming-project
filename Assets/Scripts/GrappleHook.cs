@@ -94,6 +94,7 @@ public class GrappleHook : MonoBehaviour
     bool dualThrow;
     // Pull state: who pulls (one hand or both) and where to
     bool pulling, dualPull, dualHanging;
+    public bool IsDualHanging => dualHanging;
     Hand pullHand;
     Vector2 pullTarget;
     float pullStopDistance;
