@@ -17,8 +17,14 @@ public class GrappleHook : MonoBehaviour
     public float maxDistance = 10f;
     // fullChargeTime: seconds of holding to reach maxDistance. Lower = charges faster.
     public float fullChargeTime = 1f;
-    // chargeDot: optional small sprite shown on the player while charging (can stay empty).
+    // chargeDot: optional small sprite shown near the cursor while charging (can stay empty).
     public Transform chargeDot;
+    // chargeDotOffset: offset from the cursor in world units (default: slightly to the right).
+    public Vector2 chargeDotOffset = new Vector2(0.5f, 0f);
+    // Charge indicator colors: smoothly blends low -> mid -> high as you hold.
+    public Color chargeColorLow = Color.green;
+    public Color chargeColorMid = Color.yellow;
+    public Color chargeColorHigh = Color.red;
 
     [Header("Throw")]
     // handSpeed: initial speed when thrown (and bounce speed). Higher = faster launch.
@@ -45,14 +51,12 @@ public class GrappleHook : MonoBehaviour
     public float returnAcceleration = 120f;
 
     [Header("Pull")]
-    // pullStartSpeed: slow initial speed when the player starts being pulled. Lower = slower start; keep > 0.
+    // pullStartSpeed: initial speed when the player starts being pulled. Lower = gentler start; keep > 0.
     public float pullStartSpeed = 5f;
-    // pullSpeed: peak speed the player reaches near the end of the pull. Higher = faster finish.
+    // pullAcceleration: constant acceleration (units/s^2) over time while pulling. Higher = speeds up faster.
+    public float pullAcceleration = 45f;
+    // pullSpeed: max speed limit during the pull (0 = no limit). Higher = faster top speed.
     public float pullSpeed = 24f;
-    // pullAccelStart: fraction of pull distance (0..1) where acceleration begins. 0 = speeds up from start; 0.2 = brief slow start.
-    [Range(0f, 0.95f)] public float pullAccelStart = 0.15f;
-    // pullAccelCurve: shape of the ramp-up. 1 = linear; > 1 = slower at the start, stronger rush toward the end.
-    public float pullAccelCurve = 1.6f;
     // stopDistance: the pull ends this close to the hook point. Higher = stops farther from the wall.
     public float stopDistance = 0.6f;
     // maxPullTime: safety limit for one pull in seconds. Lower = pull gives up sooner when stuck.
@@ -81,8 +85,9 @@ public class GrappleHook : MonoBehaviour
     PlayerMovement player;
     WallHang wallHang;
     Rigidbody2D rb;
+    SpriteRenderer chargeDotRenderer;
 
-    float chargeStart, charge, timer, pullStartDistance;
+    float chargeStart, charge, timer, currentPullSpeed;
     Vector2 lastPos;
 
     // Dual throw: both hands thrown together; no new throws until both are back
@@ -105,7 +110,11 @@ public class GrappleHook : MonoBehaviour
         line.sortingOrder = 10;
         if (line.sharedMaterial == null) line.material = new Material(Shader.Find("Sprites/Default"));
         line.enabled = false;
-        if (chargeDot != null) chargeDot.gameObject.SetActive(false);
+        if (chargeDot != null)
+        {
+            chargeDotRenderer = chargeDot.GetComponentInChildren<SpriteRenderer>(true);
+            chargeDot.gameObject.SetActive(false);
+        }
 
         // Second hand gets its own line on a child object with the same look
         var second = new GameObject("SecondHandLine").AddComponent<LineRenderer>();
@@ -132,11 +141,13 @@ public class GrappleHook : MonoBehaviour
         if (mouse.leftButton.wasPressedThisFrame) TryStartCharge(0, mouse.leftButton);
         if (mouse.rightButton.wasPressedThisFrame) TryStartCharge(1, mouse.rightButton);
 
-        // Charging: throw as soon as a charging button is released
+        // Charging: throw as soon as a charging button is released (disabled while hanging)
+        bool hanging = wallHang != null && wallHang.IsHanging;
         bool anyCharging = false, released = false;
         foreach (var h in hands)
         {
             if (h.state != State.Charging) continue;
+            if (hanging) { h.state = State.Idle; continue; }
             anyCharging = true;
             if (!h.button.isPressed) released = true;
         }
@@ -180,36 +191,33 @@ public class GrappleHook : MonoBehaviour
     {
         if (!pulling) return;
 
-        // Pull starts slow, then accelerates like a spring toward the target; stop when close, stuck, or too long
-        timer += Time.fixedDeltaTime;
+        // Pull accelerates smoothly over time from pullStartSpeed up to pullSpeed; stop when close, stuck, or too long
+        float dt = Time.fixedDeltaTime;
+        timer += dt;
         Vector2 toHook = pullTarget - rb.position;
         float dist = toHook.magnitude;
 
-        float span = Mathf.Max(0.0001f, pullStartDistance - pullStopDistance);
-        float progress = Mathf.Clamp01((pullStartDistance - dist) / span);
-        float speed = Mathf.Max(0.1f, pullStartSpeed);
-        if (progress > pullAccelStart)
-        {
-            float t = (progress - pullAccelStart) / Mathf.Max(0.0001f, 1f - pullAccelStart);
-            float factor = Mathf.Pow(Mathf.Clamp01(t), Mathf.Max(0.01f, pullAccelCurve));
-            speed = Mathf.Lerp(speed, Mathf.Max(speed, pullSpeed), factor);
-        }
+        currentPullSpeed += Mathf.Max(0f, pullAcceleration) * dt;
+        if (pullSpeed > 0f) currentPullSpeed = Mathf.Min(currentPullSpeed, Mathf.Max(pullStartSpeed, pullSpeed));
+        float speed = Mathf.Max(0.1f, currentPullSpeed);
 
-        float minStep = Mathf.Min(0.02f, speed * Time.fixedDeltaTime * 0.25f);
+        float minStep = Mathf.Min(0.02f, speed * dt * 0.25f);
         bool stuck = timer > 0.1f && (rb.position - lastPos).sqrMagnitude < minStep * minStep;
         if (dist <= pullStopDistance || stuck || timer >= maxPullTime)
         {
-            EndPull(dist <= pullStopDistance || stuck);
+            bool reachedSurface = dist <= pullStopDistance || (stuck && dist <= pullStopDistance + 1f);
+            EndPull(reachedSurface);
             return;
         }
         lastPos = rb.position;
-        speed = Mathf.Min(speed, dist / Time.fixedDeltaTime);
+        speed = Mathf.Min(speed, dist / dt);
         rb.linearVelocity = (toHook / dist) * speed;
     }
 
     void TryStartCharge(int index, ButtonControl button)
     {
         if (dualThrow) return; // both hooks must come back first
+        if (wallHang != null && wallHang.IsHanging) return; // cannot throw while hanging on a wall or ceiling
         Hand h = hands[index];
         Hand other = hands[1 - index];
         if (h.state != State.Idle) return;
@@ -341,7 +349,7 @@ public class GrappleHook : MonoBehaviour
             pullStopDistance = stopDistance;
         }
 
-        pullStartDistance = Vector2.Distance(rb.position, pullTarget);
+        currentPullSpeed = Mathf.Max(0.1f, pullStartSpeed);
         timer = 0f;
         lastPos = rb.position + Vector2.one * 100f;
         player.controlsLocked = true;
@@ -355,8 +363,16 @@ public class GrappleHook : MonoBehaviour
         Unlock();
         foreach (var h in hands)
             if (h.state == State.Attached) StartReturn(h);
-        // Reached a wall with one hook: stick to it (floor or ceiling = just let go)
-        if (reached && !dualPull && wallHang != null) wallHang.TryAttach(pullHand.hookNormal);
+        // Reached a wall or ceiling with one hook: stick to it (floor = just let go)
+        if (reached && !dualPull && wallHang != null)
+        {
+            wallHang.TryAttach(pullHand.hookNormal);
+            if (wallHang.IsHanging)
+            {
+                foreach (var h in hands)
+                    if (h.state == State.Charging) h.state = State.Idle;
+            }
+        }
     }
 
     // Overshoot: bounce up and away from the surface
@@ -394,13 +410,28 @@ public class GrappleHook : MonoBehaviour
         return a + ab * t;
     }
 
+    Color ChargeColor(float t)
+    {
+        t = Mathf.Clamp01(t);
+        if (t < 0.5f) return Color.Lerp(chargeColorLow, chargeColorMid, t * 2f);
+        return Color.Lerp(chargeColorMid, chargeColorHigh, (t - 0.5f) * 2f);
+    }
+
     void UpdateVisuals()
     {
         bool charging = hands[0].state == State.Charging || hands[1].state == State.Charging;
         if (chargeDot != null)
         {
             chargeDot.gameObject.SetActive(charging);
-            chargeDot.position = rb.position;
+            if (charging)
+            {
+                if (Camera.main != null)
+                {
+                    Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+                    chargeDot.position = mouseWorld + chargeDotOffset;
+                }
+                if (chargeDotRenderer != null) chargeDotRenderer.color = ChargeColor(charge);
+            }
         }
 
         foreach (var h in hands)

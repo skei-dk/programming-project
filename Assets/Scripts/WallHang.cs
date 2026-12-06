@@ -1,9 +1,10 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Wall hang: after the hook pulls the player to a wall, the player sticks to it.
-// A/D turns the face (toward or away from the wall). Space: facing the wall = jump up along it,
-// facing away = kick off sideways. Works only together with GrappleHook.
+// Wall/ceiling hang: after the hook pulls the player to a side wall or ceiling, the player sticks to it.
+// Side wall: A/D turns the face; Space facing wall = climb jump, facing away = kick off sideways.
+// Ceiling: Space while holding A/D = launch sideways and fall; Space alone = let go and drop down.
+// Works only together with GrappleHook.
 [RequireComponent(typeof(PlayerMovement))]
 public class WallHang : MonoBehaviour
 {
@@ -20,7 +21,7 @@ public class WallHang : MonoBehaviour
     public float kickOffControlDelay = 0.2f;
 
     [Header("Wall detection")]
-    // minWallSteepness: how vertical a surface must be to stick (0..1). Higher = only straight walls; lower = slopes too.
+    // minWallSteepness: normal.y threshold to tell floor, wall and ceiling apart (0..1). Higher = stricter vertical/horizontal check.
     [Range(0f, 1f)] public float minWallSteepness = 0.7f;
 
     public bool IsHanging { get; private set; }
@@ -30,6 +31,7 @@ public class WallHang : MonoBehaviour
     SpriteRenderer sr;
     float wallSide;        // -1 = wall on the left, 1 = wall on the right
     bool facingWall;
+    bool isCeiling;
     float lockTimer;
 
     void Awake()
@@ -42,19 +44,26 @@ public class WallHang : MonoBehaviour
     // Called by GrappleHook when the pull ends. normal = surface direction at the hook point.
     public void TryAttach(Vector2 normal)
     {
-        if (Mathf.Abs(normal.x) < minWallSteepness) return; // floor or ceiling: do not stick
+        if (normal.y > minWallSteepness) return; // floor (surface below): do not stick
 
-        wallSide = -Mathf.Sign(normal.x);
-        facingWall = true;
+        isCeiling = normal.y < -minWallSteepness;
+        lockTimer = 0f;
         IsHanging = true;
         player.controlsLocked = true;
         rb.gravityScale = 0f;
         rb.linearVelocity = Vector2.zero;
-        Face(wallSide);
+
+        if (!isCeiling)
+        {
+            wallSide = -Mathf.Sign(normal.x);
+            facingWall = true;
+            Face(wallSide);
+        }
     }
 
     public void Detach()
     {
+        lockTimer = 0f;
         if (!IsHanging) return;
         IsHanging = false;
         player.controlsLocked = false;
@@ -75,7 +84,23 @@ public class WallHang : MonoBehaviour
         var kb = Keyboard.current;
         rb.linearVelocity = Vector2.zero;
 
-        // A/D turns the face toward or away from the wall
+        if (isCeiling)
+        {
+            // Ceiling: hold A/D + Space to kick off sideways and drop; Space alone simply lets go
+            float holdX = 0f;
+            if (kb.aKey.isPressed) holdX -= 1f;
+            if (kb.dKey.isPressed) holdX += 1f;
+            if (holdX != 0f) Face(holdX);
+
+            if (kb.spaceKey.wasPressedThisFrame)
+            {
+                if (holdX != 0f) CeilingKickOff(holdX);
+                else Detach();
+            }
+            return;
+        }
+
+        // Side wall: A/D turns the face toward or away from the wall
         if (kb.aKey.wasPressedThisFrame) facingWall = wallSide < 0;
         if (kb.dKey.wasPressedThisFrame) facingWall = wallSide > 0;
         Face(facingWall ? wallSide : -wallSide);
@@ -99,6 +124,19 @@ public class WallHang : MonoBehaviour
         Detach();
         rb.gravityScale = player.riseGravity;
         rb.linearVelocity = new Vector2(-wallSide * kickOffSpeed, JumpSpeed(kickOffHeight));
+        if (kickOffControlDelay > 0f)
+        {
+            player.controlsLocked = true;
+            lockTimer = kickOffControlDelay;
+        }
+    }
+
+    void CeilingKickOff(float dir)
+    {
+        Detach();
+        Face(dir);
+        rb.gravityScale = player.fallGravity;
+        rb.linearVelocity = new Vector2(dir * kickOffSpeed, 0f);
         if (kickOffControlDelay > 0f)
         {
             player.controlsLocked = true;
