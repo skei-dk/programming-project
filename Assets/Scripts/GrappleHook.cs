@@ -93,7 +93,7 @@ public class GrappleHook : MonoBehaviour
     // Dual throw: both hands thrown together; no new throws until both are back
     bool dualThrow;
     // Pull state: who pulls (one hand or both) and where to
-    bool pulling, dualPull;
+    bool pulling, dualPull, dualHanging;
     Hand pullHand;
     Vector2 pullTarget;
     float pullStopDistance;
@@ -179,7 +179,7 @@ public class GrappleHook : MonoBehaviour
             }
         }
 
-        if (pulling && kb.spaceKey.wasPressedThisFrame) BreakHook();
+        if ((pulling || dualHanging) && kb.spaceKey.wasPressedThisFrame) BreakHook();
 
         // Dual cooldown ends when both hands are back
         if (dualThrow && hands[0].state == State.Idle && hands[1].state == State.Idle) dualThrow = false;
@@ -189,6 +189,11 @@ public class GrappleHook : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (dualHanging)
+        {
+            rb.linearVelocity = Vector2.zero;
+            return;
+        }
         if (!pulling) return;
 
         // Pull accelerates smoothly over time from pullStartSpeed up to pullSpeed; stop when close, stuck, or too long
@@ -205,6 +210,13 @@ public class GrappleHook : MonoBehaviour
         bool stuck = timer > 0.1f && (rb.position - lastPos).sqrMagnitude < minStep * minStep;
         if (dist <= pullStopDistance || stuck || timer >= maxPullTime)
         {
+            if (dualPull)
+            {
+                pulling = false;
+                dualHanging = true;
+                rb.linearVelocity = Vector2.zero;
+                return;
+            }
             bool reachedSurface = dist <= pullStopDistance || (stuck && dist <= pullStopDistance + 1f);
             EndPull(reachedSurface);
             return;
@@ -319,7 +331,7 @@ public class GrappleHook : MonoBehaviour
     // Dual throw: pull with both if both grabbed; with one if the other missed; otherwise wait
     void CheckDualPull()
     {
-        if (!dualThrow || pulling) return;
+        if (!dualThrow || pulling || dualHanging) return;
         Hand a = hands[0], b = hands[1];
         bool aDone = a.state != State.Flying && a.state != State.Bouncing;
         bool bDone = b.state != State.Flying && b.state != State.Bouncing;
@@ -335,6 +347,7 @@ public class GrappleHook : MonoBehaviour
         if (wallHang != null) wallHang.Detach();
         pulling = true;
         dualPull = dual;
+        dualHanging = false;
         pullHand = h;
 
         if (dual)
@@ -360,6 +373,7 @@ public class GrappleHook : MonoBehaviour
     {
         rb.linearVelocity = Vector2.zero;
         pulling = false;
+        dualHanging = false;
         Unlock();
         foreach (var h in hands)
             if (h.state == State.Attached) StartReturn(h);

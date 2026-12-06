@@ -851,7 +851,7 @@ Transform:
   m_GameObject: {fileID: 1203970305}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.08, y: 0.19, z: 0}
+  m_LocalPosition: {x: 3.01, y: -1.04, z: 0}
   m_LocalScale: {x: 4, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1127,7 +1127,7 @@ Transform:
   m_GameObject: {fileID: 1549171160}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 6.78, y: 2.82, z: 0}
+  m_LocalPosition: {x: 8.79, y: 0.37, z: 0}
   m_LocalScale: {x: 3.7548, y: 0.8802, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1632,7 +1632,7 @@ Transform:
   m_GameObject: {fileID: 1994974238}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -3.28, y: -1.05, z: 0}
+  m_LocalPosition: {x: -4.04, y: 0.52, z: 0}
   m_LocalScale: {x: 4, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1893,7 +1893,7 @@ MonoBehaviour:
   pullAcceleration: 45
   pullSpeed: 26
   stopDistance: 0.6
-  maxPullTime: 5
+  maxPullTime: 10
   dualPressWindow: 0.12
   dualStopDistance: 0.1
 --- !u!120 &2017298584
