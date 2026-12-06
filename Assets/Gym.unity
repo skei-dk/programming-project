@@ -692,7 +692,7 @@ MonoBehaviour:
   weakShakeHeight: 8
   weakShakeStrength: 0.2
   weakShakeDuration: 0.3
-  strongShakeHeight: 20
+  strongShakeHeight: 16
   strongShakeStrength: 0.8
   strongShakeDuration: 0.65
 --- !u!114 &725923089
