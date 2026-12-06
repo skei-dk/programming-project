@@ -17,6 +17,8 @@ public class GrappleHook : MonoBehaviour
     public float maxDistance = 10f;
     // fullChargeTime: seconds of holding to reach maxDistance. Lower = charges faster.
     public float fullChargeTime = 1f;
+    // chargeCurve: spring resistance curve while charging. 1 = linear; > 1 = fast at start, tighter/slower near max.
+    public float chargeCurve = 2.5f;
     // chargeDot: optional small sprite shown near the cursor while charging (can stay empty).
     public Transform chargeDot;
     // chargeDotOffset: offset from the cursor in world units (default: slightly to the right).
@@ -25,6 +27,13 @@ public class GrappleHook : MonoBehaviour
     public Color chargeColorLow = Color.green;
     public Color chargeColorMid = Color.yellow;
     public Color chargeColorHigh = Color.red;
+    // chargeJitterStart: charge fraction (0..1) where the dot starts trembling (0.65 = 65%).
+    [Range(0f, 0.99f)] public float chargeJitterStart = 0.65f;
+    // chargeJitterStrength: max tremble radius in world units at 100% charge. 0 = off.
+    public float chargeJitterStrength = 0.06f;
+    // chargeScaleMin / chargeScaleMax: size multiplier of chargeDot from 0% to 100% charge.
+    public float chargeScaleMin = 0.7f;
+    public float chargeScaleMax = 1.3f;
 
     [Header("Throw")]
     // handSpeed: initial speed when thrown (and bounce speed). Higher = faster launch.
@@ -86,6 +95,7 @@ public class GrappleHook : MonoBehaviour
     WallHang wallHang;
     Rigidbody2D rb;
     SpriteRenderer chargeDotRenderer;
+    Vector3 chargeDotBaseScale;
 
     float chargeStart, charge, timer, currentPullSpeed;
     Vector2 lastPos;
@@ -114,6 +124,7 @@ public class GrappleHook : MonoBehaviour
         if (chargeDot != null)
         {
             chargeDotRenderer = chargeDot.GetComponentInChildren<SpriteRenderer>(true);
+            chargeDotBaseScale = chargeDot.localScale;
             chargeDot.gameObject.SetActive(false);
         }
 
@@ -154,7 +165,8 @@ public class GrappleHook : MonoBehaviour
         }
         if (anyCharging)
         {
-            charge = Mathf.Clamp01((Time.time - chargeStart) / fullChargeTime);
+            float t = Mathf.Clamp01((Time.time - chargeStart) / Mathf.Max(0.01f, fullChargeTime));
+            charge = 1f - Mathf.Pow(1f - t, Mathf.Max(0.01f, chargeCurve));
             if (released) Throw();
         }
 
@@ -443,8 +455,19 @@ public class GrappleHook : MonoBehaviour
                 if (Camera.main != null)
                 {
                     Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
-                    chargeDot.position = mouseWorld + chargeDotOffset;
+                    Vector2 jitter = Vector2.zero;
+                    if (charge > chargeJitterStart && chargeJitterStrength > 0f)
+                    {
+                        float jitterT = (charge - chargeJitterStart) / Mathf.Max(0.0001f, 1f - chargeJitterStart);
+                        jitter = Random.insideUnitCircle * (chargeJitterStrength * jitterT);
+                    }
+                    chargeDot.position = mouseWorld + chargeDotOffset + jitter;
                 }
+                float scale = Mathf.Lerp(chargeScaleMin, chargeScaleMax, charge);
+                chargeDot.localScale = new Vector3(
+                    chargeDotBaseScale.x * scale,
+                    chargeDotBaseScale.y * scale,
+                    chargeDotBaseScale.z);
                 if (chargeDotRenderer != null) chargeDotRenderer.color = ChargeColor(charge);
             }
         }

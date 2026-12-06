@@ -1871,12 +1871,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GrappleHook
   minDistance: 2
   maxDistance: 17
-  fullChargeTime: 1.4
+  fullChargeTime: 2.5
+  chargeCurve: 2.5
   chargeDot: {fileID: 1874049431}
   chargeDotOffset: {x: 0.5, y: 0}
   chargeColorLow: {r: 0, g: 1, b: 0, a: 1}
   chargeColorMid: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   chargeColorHigh: {r: 1, g: 0, b: 0, a: 1}
+  chargeJitterStart: 0.65
+  chargeJitterStrength: 0.06
+  chargeScaleMin: 0.7
+  chargeScaleMax: 1.3
   handSpeed: 25
   minFlySpeed: 6
   slowdownStart: 0.25
@@ -1891,7 +1896,7 @@ MonoBehaviour:
   returnAcceleration: 120
   pullStartSpeed: 8
   pullAcceleration: 45
-  pullSpeed: 26
+  pullSpeed: 20
   stopDistance: 0.6
   maxPullTime: 10
   dualPressWindow: 0.12
