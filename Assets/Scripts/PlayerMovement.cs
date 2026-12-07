@@ -38,6 +38,9 @@ public class PlayerMovement : MonoBehaviour
     Animator anim;
     float coyoteTimer, bufferTimer;
 
+    // Set by GrappleHook while it moves the player; walking, jumping and gravity are paused
+    [HideInInspector] public bool controlsLocked;
+
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -50,6 +53,13 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
+        if (controlsLocked)
+        {
+            coyoteTimer = 0f;
+            bufferTimer = 0f;
+            return;
+        }
+
         float x = 0;
         if (Keyboard.current.aKey.isPressed) x -= 1;
         if (Keyboard.current.dKey.isPressed) x += 1;
@@ -97,7 +107,7 @@ public class PlayerMovement : MonoBehaviour
     }
 
     // Casts the player box slightly down and checks if it hits ground
-    bool IsGrounded()
+    public bool IsGrounded()
     {
         return Physics2D.BoxCast(col.bounds.center, col.bounds.size, 0f,
                                  Vector2.down, groundCheckDistance, groundLayer);

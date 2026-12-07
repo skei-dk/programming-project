@@ -33,14 +33,22 @@ public class CameraFollow : MonoBehaviour
 
     Vector3 basePos, velocity;
     float shakeTimer, shakeDuration, shakeStrength;
-    float peakY, lastVy;
+    PlayerMovement player;
+    BoxCollider2D playerCol;
+    WallHang wallHang;
+    float lastGroundedY;
+    bool wasGrounded;
 
     void Start()
     {
         basePos = transform.position;
         if (target == null) return;
+        player = target.GetComponent<PlayerMovement>();
+        playerCol = target.GetComponent<BoxCollider2D>();
+        wallHang = target.GetComponent<WallHang>();
         basePos = Goal();
-        peakY = target.position.y;
+        lastGroundedY = target.position.y;
+        wasGrounded = IsTargetGrounded();
     }
 
     void LateUpdate()
@@ -67,22 +75,50 @@ public class CameraFollow : MonoBehaviour
         transform.position = basePos + shake;
     }
 
-    // Landing = was falling, now stopped. Fall height = highest point in the air minus current height.
+    // Landing = was in the air, now standing on a solid platform.
+    // Fall height = last platform or wall/ceiling hang height minus the landing platform height.
     void DetectLanding()
     {
-        float vy = target.linearVelocity.y;
         float y = target.position.y;
-        if (Mathf.Abs(vy) > 0.01f) peakY = Mathf.Max(peakY, y);
 
-        if (lastVy < -1f && Mathf.Abs(vy) <= 0.01f)
+        if (wallHang != null && wallHang.IsHanging)
         {
-            float height = peakY - y;
-            if (height >= strongShakeHeight) Shake(strongShakeStrength, strongShakeDuration);
-            else if (height >= weakShakeHeight) Shake(weakShakeStrength, weakShakeDuration);
-            peakY = y;
+            lastGroundedY = y;
+            wasGrounded = false;
+            return;
         }
-        if (Mathf.Abs(vy) <= 0.01f) peakY = y;
-        lastVy = vy;
+
+        bool grounded = IsTargetGrounded();
+
+        if (grounded)
+        {
+            if (!wasGrounded)
+            {
+                float height = lastGroundedY - y;
+                if (height >= strongShakeHeight) Shake(strongShakeStrength, strongShakeDuration);
+                else if (height >= weakShakeHeight) Shake(weakShakeStrength, weakShakeDuration);
+            }
+            lastGroundedY = y;
+        }
+        wasGrounded = grounded;
+    }
+
+    bool IsTargetGrounded()
+    {
+        // Must have vertically stopped (not falling past a wall or grazing an edge)
+        if (Mathf.Abs(target.linearVelocity.y) > 0.05f) return false;
+        if (player == null) return true;
+        if (player.controlsLocked) return false;
+
+        if (playerCol != null)
+        {
+            Vector2 size = playerCol.bounds.size;
+            size.x = Mathf.Max(0.05f, size.x - 0.04f);
+            RaycastHit2D hit = Physics2D.BoxCast(playerCol.bounds.center, size, 0f,
+                                                 Vector2.down, player.groundCheckDistance, player.groundLayer);
+            return hit.collider != null && hit.normal.y > 0.7f;
+        }
+        return player.IsGrounded();
     }
 
     public void Shake(float strength, float duration)
