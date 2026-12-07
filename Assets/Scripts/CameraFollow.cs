@@ -36,7 +36,6 @@ public class CameraFollow : MonoBehaviour
     PlayerMovement player;
     BoxCollider2D playerCol;
     WallHang wallHang;
-    GrappleHook grappleHook;
     float lastGroundedY;
     bool wasGrounded;
 
@@ -47,7 +46,6 @@ public class CameraFollow : MonoBehaviour
         player = target.GetComponent<PlayerMovement>();
         playerCol = target.GetComponent<BoxCollider2D>();
         wallHang = target.GetComponent<WallHang>();
-        grappleHook = target.GetComponent<GrappleHook>();
         basePos = Goal();
         lastGroundedY = target.position.y;
         wasGrounded = IsTargetGrounded();
@@ -78,12 +76,12 @@ public class CameraFollow : MonoBehaviour
     }
 
     // Landing = was in the air, now standing on a solid platform.
-    // Fall height = last platform or wall/ceiling/dual-hook hang height minus the landing platform height.
+    // Fall height = last platform or wall/ceiling hang height minus the landing platform height.
     void DetectLanding()
     {
         float y = target.position.y;
 
-        if ((wallHang != null && wallHang.IsHanging) || (grappleHook != null && grappleHook.IsDualHanging))
+        if (wallHang != null && wallHang.IsHanging)
         {
             lastGroundedY = y;
             wasGrounded = false;

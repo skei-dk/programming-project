@@ -2,11 +2,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
-// Grapple hooks (two hands): hold LMB or RMB to charge, release to throw toward the cursor.
+// Grapple hooks (two alternating hands): hold LMB or RMB to charge, release to throw toward the cursor.
 // Hits a surface with little length left = grabs and pulls the player. Too much length left = bounces off.
 // Misses = comes back. Space while pulling breaks the hook.
-// LMB + RMB together = both hands fly symmetrically; cursor height sets the angle between them.
-// Throwing one hand while the other is out sends the old one back.
+// Throwing one hand while the other is out (or pulling) sends the old one back; cannot charge both at once.
 [RequireComponent(typeof(PlayerMovement), typeof(LineRenderer))]
 public class GrappleHook : MonoBehaviour
 {
@@ -71,15 +70,9 @@ public class GrappleHook : MonoBehaviour
     // maxPullTime: safety limit for one pull in seconds. Lower = pull gives up sooner when stuck.
     public float maxPullTime = 1.5f;
 
-    [Header("Two hooks")]
-    // dualPressWindow: seconds between LMB and RMB presses that still count as "both together". Higher = easier dual throw; lower = must press at the same moment.
-    public float dualPressWindow = 0.12f;
-    // dualStopDistance: dual pull ends this close to the line between both hooks. Higher = stops earlier.
-    public float dualStopDistance = 0.1f;
-
     enum State { Idle, Charging, Flying, Bouncing, Returning, Attached }
 
-    // One hand of the skeleton: 0 = LMB, 1 = RMB
+    // One hand: 0 = LMB, 1 = RMB
     class Hand
     {
         public State state = State.Idle;
@@ -100,14 +93,8 @@ public class GrappleHook : MonoBehaviour
     float chargeStart, charge, timer, currentPullSpeed;
     Vector2 lastPos;
 
-    // Dual throw: both hands thrown together; no new throws until both are back
-    bool dualThrow;
-    // Pull state: who pulls (one hand or both) and where to
-    bool pulling, dualPull, dualHanging;
-    public bool IsDualHanging => dualHanging;
+    bool pulling;
     Hand pullHand;
-    Vector2 pullTarget;
-    float pullStopDistance;
 
     void Awake()
     {
@@ -153,21 +140,17 @@ public class GrappleHook : MonoBehaviour
         if (mouse.leftButton.wasPressedThisFrame) TryStartCharge(0, mouse.leftButton);
         if (mouse.rightButton.wasPressedThisFrame) TryStartCharge(1, mouse.rightButton);
 
-        // Charging: throw as soon as a charging button is released (disabled while hanging)
+        // Charging: only one hand can charge at a time; throw when its button is released (disabled while hanging)
         bool hanging = wallHang != null && wallHang.IsHanging;
-        bool anyCharging = false, released = false;
-        foreach (var h in hands)
+        for (int i = 0; i < hands.Length; i++)
         {
+            Hand h = hands[i];
             if (h.state != State.Charging) continue;
             if (hanging) { h.state = State.Idle; continue; }
-            anyCharging = true;
-            if (!h.button.isPressed) released = true;
-        }
-        if (anyCharging)
-        {
+
             float t = Mathf.Clamp01((Time.time - chargeStart) / Mathf.Max(0.01f, fullChargeTime));
             charge = 1f - Mathf.Pow(1f - t, Mathf.Max(0.01f, chargeCurve));
-            if (released) Throw();
+            if (!h.button.isPressed) Throw(h, hands[1 - i]);
         }
 
         foreach (var h in hands)
@@ -181,7 +164,7 @@ public class GrappleHook : MonoBehaviour
                 case State.Bouncing:
                     h.pos += h.dir * handSpeed * dt;
                     h.traveled += handSpeed * dt;
-                    if (h.traveled >= bounceDistance) { StartReturn(h); CheckDualPull(); }
+                    if (h.traveled >= bounceDistance) StartReturn(h);
                     break;
 
                 case State.Returning:
@@ -192,27 +175,19 @@ public class GrappleHook : MonoBehaviour
             }
         }
 
-        if ((pulling || dualHanging) && kb.spaceKey.wasPressedThisFrame) BreakHook();
-
-        // Dual cooldown ends when both hands are back
-        if (dualThrow && hands[0].state == State.Idle && hands[1].state == State.Idle) dualThrow = false;
+        if (pulling && kb.spaceKey.wasPressedThisFrame) BreakHook();
 
         UpdateVisuals();
     }
 
     void FixedUpdate()
     {
-        if (dualHanging)
-        {
-            rb.linearVelocity = Vector2.zero;
-            return;
-        }
         if (!pulling) return;
 
         // Pull accelerates smoothly over time from pullStartSpeed up to pullSpeed; stop when close, stuck, or too long
         float dt = Time.fixedDeltaTime;
         timer += dt;
-        Vector2 toHook = pullTarget - rb.position;
+        Vector2 toHook = pullHand.hookPoint - rb.position;
         float dist = toHook.magnitude;
 
         currentPullSpeed += Mathf.Max(0f, pullAcceleration) * dt;
@@ -221,16 +196,9 @@ public class GrappleHook : MonoBehaviour
 
         float minStep = Mathf.Min(0.02f, speed * dt * 0.25f);
         bool stuck = timer > 0.1f && (rb.position - lastPos).sqrMagnitude < minStep * minStep;
-        if (dist <= pullStopDistance || stuck || timer >= maxPullTime)
+        if (dist <= stopDistance || stuck || timer >= maxPullTime)
         {
-            if (dualPull)
-            {
-                pulling = false;
-                dualHanging = true;
-                rb.linearVelocity = Vector2.zero;
-                return;
-            }
-            bool reachedSurface = dist <= pullStopDistance || (stuck && dist <= pullStopDistance + 1f);
+            bool reachedSurface = dist <= stopDistance || (stuck && dist <= stopDistance + 1f);
             EndPull(reachedSurface);
             return;
         }
@@ -241,22 +209,11 @@ public class GrappleHook : MonoBehaviour
 
     void TryStartCharge(int index, ButtonControl button)
     {
-        if (dualThrow) return; // both hooks must come back first
         if (wallHang != null && wallHang.IsHanging) return; // cannot throw while hanging on a wall or ceiling
         Hand h = hands[index];
         Hand other = hands[1 - index];
         if (h.state != State.Idle) return;
-
-        // Other button pressed just before: both charge together (dual throw)
-        if (other.state == State.Charging)
-        {
-            if (Time.time - chargeStart <= dualPressWindow)
-            {
-                h.state = State.Charging;
-                h.button = button;
-            }
-            return;
-        }
+        if (other.state == State.Charging) return; // cannot charge both hands at once
 
         h.state = State.Charging;
         h.button = button;
@@ -264,35 +221,19 @@ public class GrappleHook : MonoBehaviour
         charge = 0f;
     }
 
-    void Throw()
+    void Throw(Hand h, Hand other)
     {
         float distance = Mathf.Lerp(minDistance, maxDistance, charge);
-        Hand a = hands[0], b = hands[1];
-
-        if (a.state == State.Charging && b.state == State.Charging)
-        {
-            // Dual: symmetric around the vertical. Cursor at screen center = 180 deg between lines, halfway up = 90 deg.
-            float y = Mouse.current.position.ReadValue().y;
-            float t = Mathf.Clamp((y - Screen.height * 0.5f) / (Screen.height * 0.5f), -1f, 1f);
-            float half = 90f * (1f - t) * Mathf.Deg2Rad;
-            Launch(a, new Vector2(-Mathf.Sin(half), Mathf.Cos(half)), distance);
-            Launch(b, new Vector2(Mathf.Sin(half), Mathf.Cos(half)), distance);
-            dualThrow = true;
-            return;
-        }
-
-        // Single: toward the cursor. The other hand (if still out) comes back.
-        Hand h = a.state == State.Charging ? a : b;
-        Hand other = h == a ? b : a;
         Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
         Vector2 dir = mouseWorld - rb.position;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up;
         Launch(h, dir, distance);
 
+        // Sending out a new hand recalls the old hand (and cancels its pull if active)
         if (other.state == State.Flying || other.state == State.Bouncing || other.state == State.Attached)
         {
             if (pulling) EndPull(false);
-            StartReturn(other);
+            else StartReturn(other);
         }
     }
 
@@ -329,7 +270,7 @@ public class GrappleHook : MonoBehaviour
         }
         h.pos += h.dir * step;
         h.traveled += step;
-        if (h.traveled >= h.throwDistance - 0.001f) { StartReturn(h); CheckDualPull(); } // missed
+        if (h.traveled >= h.throwDistance - 0.001f) StartReturn(h); // missed
     }
 
     void Grab(Hand h, Vector2 point, Vector2 normal)
@@ -337,44 +278,14 @@ public class GrappleHook : MonoBehaviour
         h.hookPoint = point;
         h.hookNormal = normal;
         h.state = State.Attached;
-        if (dualThrow) CheckDualPull();
-        else StartPull(h, false);
+        StartPull(h);
     }
 
-    // Dual throw: pull with both if both grabbed; with one if the other missed; otherwise wait
-    void CheckDualPull()
-    {
-        if (!dualThrow || pulling || dualHanging) return;
-        Hand a = hands[0], b = hands[1];
-        bool aDone = a.state != State.Flying && a.state != State.Bouncing;
-        bool bDone = b.state != State.Flying && b.state != State.Bouncing;
-        if (!aDone || !bDone) return;
-
-        if (a.state == State.Attached && b.state == State.Attached) StartPull(null, true);
-        else if (a.state == State.Attached) StartPull(a, false);
-        else if (b.state == State.Attached) StartPull(b, false);
-    }
-
-    void StartPull(Hand h, bool dual)
+    void StartPull(Hand h)
     {
         if (wallHang != null) wallHang.Detach();
         pulling = true;
-        dualPull = dual;
-        dualHanging = false;
         pullHand = h;
-
-        if (dual)
-        {
-            // Target: the point where both lines straighten into 180 deg (closest point on the line between hooks)
-            pullTarget = ClosestPointOnSegment(hands[0].hookPoint, hands[1].hookPoint, rb.position);
-            pullStopDistance = dualStopDistance;
-        }
-        else
-        {
-            pullTarget = h.hookPoint;
-            pullStopDistance = stopDistance;
-        }
-
         currentPullSpeed = Mathf.Max(0.1f, pullStartSpeed);
         timer = 0f;
         lastPos = rb.position + Vector2.one * 100f;
@@ -386,12 +297,11 @@ public class GrappleHook : MonoBehaviour
     {
         rb.linearVelocity = Vector2.zero;
         pulling = false;
-        dualHanging = false;
         Unlock();
         foreach (var h in hands)
             if (h.state == State.Attached) StartReturn(h);
-        // Reached a wall or ceiling with one hook: stick to it (floor = just let go)
-        if (reached && !dualPull && wallHang != null)
+        // Reached a wall or ceiling: stick to it (floor = just let go)
+        if (reached && wallHang != null)
         {
             wallHang.TryAttach(pullHand.hookNormal);
             if (wallHang.IsHanging)
@@ -426,15 +336,6 @@ public class GrappleHook : MonoBehaviour
     {
         rb.gravityScale = player.fallGravity;
         player.controlsLocked = false;
-    }
-
-    static Vector2 ClosestPointOnSegment(Vector2 a, Vector2 b, Vector2 p)
-    {
-        Vector2 ab = b - a;
-        float len = ab.sqrMagnitude;
-        if (len < 0.0001f) return a;
-        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len);
-        return a + ab * t;
     }
 
     Color ChargeColor(float t)
