@@ -251,7 +251,7 @@ Transform:
   m_GameObject: {fileID: 6760635}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.3, y: 5.05, z: 0}
+  m_LocalPosition: {x: 5.1, y: 11.23, z: 0}
   m_LocalScale: {x: 4, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1632,8 +1632,8 @@ Transform:
   m_GameObject: {fileID: 1994974238}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 8.33, y: 2.41, z: 0}
-  m_LocalScale: {x: 4, y: 1, z: 1}
+  m_LocalPosition: {x: 11.27, y: 3.3905, z: 0}
+  m_LocalScale: {x: 4, y: 9.814145, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1899,8 +1899,13 @@ MonoBehaviour:
   pullSpeed: 20
   stopDistance: 0.6
   maxPullTime: 10
-  dualPressWindow: 0.12
-  dualStopDistance: 0.1
+  swingKey: 51
+  swingGravity: 3
+  swingDamping: 0.6
+  swingMinLength: 1
+  swingReleaseKeepsMomentum: 1
+  swingDotSize: 0.25
+  swingDotColor: {r: 0, g: 1, b: 1, a: 1}
 --- !u!120 &2017298584
 LineRenderer:
   serializedVersion: 3

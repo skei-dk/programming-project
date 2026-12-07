@@ -6,6 +6,7 @@ using UnityEngine.InputSystem.Controls;
 // Hits a surface with little length left = grabs and pulls the player. Too much length left = bounces off.
 // Misses = comes back. Space while pulling breaks the hook.
 // Throwing one hand while the other is out (or pulling) sends the old one back; cannot charge both at once.
+// Shift while pulling = swing on the hook like a rope (pendulum); Shift again = pull again.
 [RequireComponent(typeof(PlayerMovement), typeof(LineRenderer))]
 public class GrappleHook : MonoBehaviour
 {
@@ -70,6 +71,22 @@ public class GrappleHook : MonoBehaviour
     // maxPullTime: safety limit for one pull in seconds. Lower = pull gives up sooner when stuck.
     public float maxPullTime = 1.5f;
 
+    [Header("Swing (Shift while pulling)")]
+    // swingKey: key that switches between pulling and swinging.
+    public Key swingKey = Key.LeftShift;
+    // swingGravity: gravity multiplier while swinging. Higher = faster, heavier swings; lower = slow, floaty swings.
+    public float swingGravity = 3f;
+    // swingDamping: air drag while swinging. Higher = settles under the hook sooner; 0 = swings almost forever.
+    public float swingDamping = 0.6f;
+    // swingMinLength: shortest rope length (units). Higher = never swings too close to the hook point.
+    public float swingMinLength = 1f;
+    // swingReleaseKeepsMomentum: Space while swinging lets go and keeps the swing speed (true) or stops in place (false).
+    public bool swingReleaseKeepsMomentum = true;
+    // swingDotSize: size of the feedback dot shown at the hook point while swinging (units). 0 = no dot.
+    public float swingDotSize = 0.25f;
+    // swingDotColor: color of the feedback dot.
+    public Color swingDotColor = Color.cyan;
+
     enum State { Idle, Charging, Flying, Bouncing, Returning, Attached }
 
     // One hand: 0 = LMB, 1 = RMB
@@ -95,6 +112,12 @@ public class GrappleHook : MonoBehaviour
 
     bool pulling;
     Hand pullHand;
+
+    // Swing: the rope only stops the player from getting farther than ropeLength; gravity does the rest
+    bool swinging;
+    float ropeLength;
+    LineRenderer swingDot;
+    float defaultDamping;
 
     void Awake()
     {
@@ -129,6 +152,20 @@ public class GrappleHook : MonoBehaviour
 
         hands[0].line = line;
         hands[1].line = second;
+
+        defaultDamping = rb.linearDamping;
+
+        // Feedback dot: a zero-length line with round caps
+        swingDot = new GameObject("SwingDot").AddComponent<LineRenderer>();
+        swingDot.transform.SetParent(transform, false);
+        swingDot.positionCount = 2;
+        swingDot.useWorldSpace = true;
+        swingDot.numCapVertices = 8;
+        swingDot.startWidth = swingDot.endWidth = swingDotSize;
+        swingDot.startColor = swingDot.endColor = swingDotColor;
+        swingDot.sortingOrder = line.sortingOrder + 1;
+        swingDot.sharedMaterial = line.sharedMaterial;
+        swingDot.enabled = false;
     }
 
     void Update()
@@ -175,13 +212,21 @@ public class GrappleHook : MonoBehaviour
             }
         }
 
-        if (pulling && kb.spaceKey.wasPressedThisFrame) BreakHook();
+        // Shift: pulling <-> swinging
+        if (kb[swingKey].wasPressedThisFrame)
+        {
+            if (pulling) StartSwing();
+            else if (swinging) ResumePull();
+        }
+
+        if ((pulling || swinging) && kb.spaceKey.wasPressedThisFrame) BreakHook();
 
         UpdateVisuals();
     }
 
     void FixedUpdate()
     {
+        if (swinging) { ApplyRope(); return; }
         if (!pulling) return;
 
         // Pull accelerates smoothly over time from pullStartSpeed up to pullSpeed; stop when close, stuck, or too long
@@ -232,7 +277,7 @@ public class GrappleHook : MonoBehaviour
         // Sending out a new hand recalls the old hand (and cancels its pull if active)
         if (other.state == State.Flying || other.state == State.Bouncing || other.state == State.Attached)
         {
-            if (pulling) EndPull(false);
+            if (pulling || swinging) EndPull(false);
             else StartReturn(other);
         }
     }
@@ -293,9 +338,10 @@ public class GrappleHook : MonoBehaviour
         rb.gravityScale = 0f;
     }
 
-    void EndPull(bool reached)
+    void EndPull(bool reached, bool keepVelocity = false)
     {
-        rb.linearVelocity = Vector2.zero;
+        StopSwing();
+        if (!keepVelocity) rb.linearVelocity = Vector2.zero;
         pulling = false;
         Unlock();
         foreach (var h in hands)
@@ -323,7 +369,50 @@ public class GrappleHook : MonoBehaviour
 
     void BreakHook()
     {
-        EndPull(false);
+        EndPull(false, swinging && swingReleaseKeepsMomentum);
+    }
+
+    // Stop pulling and hang on the hook like on a rope; the current distance becomes the rope length
+    void StartSwing()
+    {
+        pulling = false;
+        swinging = true;
+        ropeLength = Mathf.Max(swingMinLength, Vector2.Distance(rb.position, pullHand.hookPoint));
+        // Drop the pull speed toward the hook so the rope stays tight and the swing starts right away (no sag)
+        Vector2 toHook = (pullHand.hookPoint - rb.position).normalized;
+        float inward = Vector2.Dot(rb.linearVelocity, toHook);
+        if (inward > 0f) rb.linearVelocity -= toHook * inward;
+        rb.gravityScale = swingGravity;
+        rb.linearDamping = swingDamping;
+    }
+
+    // Rope done by hand (no Unity joint, so collisions stay normal):
+    // if the player is farther than the rope length, cancel the outward speed and pull him back to the rope
+    void ApplyRope()
+    {
+        Vector2 fromHook = rb.position - pullHand.hookPoint;
+        float dist = fromHook.magnitude;
+        if (dist <= ropeLength || dist < 0.0001f) return; // rope is slack
+
+        Vector2 n = fromHook / dist;
+        Vector2 v = rb.linearVelocity;
+        float outward = Vector2.Dot(v, n);
+        if (outward > 0f) v -= n * outward;
+        v -= n * ((dist - ropeLength) / Time.fixedDeltaTime);
+        rb.linearVelocity = v;
+    }
+
+    void ResumePull()
+    {
+        StopSwing();
+        StartPull(pullHand);
+    }
+
+    void StopSwing()
+    {
+        if (!swinging) return;
+        swinging = false;
+        rb.linearDamping = defaultDamping;
     }
 
     void StartReturn(Hand h)
@@ -371,6 +460,13 @@ public class GrappleHook : MonoBehaviour
                     chargeDotBaseScale.z);
                 if (chargeDotRenderer != null) chargeDotRenderer.color = ChargeColor(charge);
             }
+        }
+
+        swingDot.enabled = swinging && swingDotSize > 0f;
+        if (swingDot.enabled)
+        {
+            swingDot.SetPosition(0, pullHand.hookPoint - new Vector2(0.01f, 0f));
+            swingDot.SetPosition(1, pullHand.hookPoint + new Vector2(0.01f, 0f));
         }
 
         foreach (var h in hands)
