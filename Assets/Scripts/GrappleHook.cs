@@ -84,6 +84,8 @@ public class GrappleHook : MonoBehaviour
     public float swingMaxLaunchSpeed = 15f;
     // swingMaxSpeed: max tangential speed while swinging (0 = no limit). Keeps long swings controlled.
     public float swingMaxSpeed = 22f;
+    // swingPumpAcceleration: acceleration from A/D while swinging on the hook. Higher = pumps faster; 0 = off.
+    public float swingPumpAcceleration = 20f;
     // swingMinLength: shortest rope length (units). Higher = never swings too close to the hook point.
     public float swingMinLength = 1f;
     // swingReleaseKeepsMomentum: Space while swinging lets go and keeps the swing speed (true) or stops in place (false).
@@ -110,6 +112,7 @@ public class GrappleHook : MonoBehaviour
     PlayerMovement player;
     WallHang wallHang;
     Rigidbody2D rb;
+    SpriteRenderer sr;
     SpriteRenderer chargeDotRenderer;
     Vector3 chargeDotBaseScale;
 
@@ -122,6 +125,7 @@ public class GrappleHook : MonoBehaviour
     // Swing: the rope only stops the player from getting farther than ropeLength; gravity does the rest
     bool swinging;
     float ropeLength;
+    float swingInput;
     LineRenderer swingDot;
     float defaultDamping;
 
@@ -130,6 +134,7 @@ public class GrappleHook : MonoBehaviour
         player = GetComponent<PlayerMovement>();
         wallHang = GetComponent<WallHang>();
         rb = GetComponent<Rigidbody2D>();
+        sr = GetComponent<SpriteRenderer>();
         LineRenderer line = GetComponent<LineRenderer>();
         line.positionCount = 2;
         line.useWorldSpace = true;
@@ -226,6 +231,18 @@ public class GrappleHook : MonoBehaviour
         }
 
         if ((pulling || swinging) && kb.spaceKey.wasPressedThisFrame) BreakHook();
+
+        if (swinging)
+        {
+            swingInput = 0f;
+            if (kb.aKey.isPressed) swingInput -= 1f;
+            if (kb.dKey.isPressed) swingInput += 1f;
+            if (sr != null && swingInput != 0f) sr.flipX = swingInput < 0f;
+        }
+        else
+        {
+            swingInput = 0f;
+        }
 
         UpdateVisuals();
     }
@@ -434,10 +451,15 @@ public class GrappleHook : MonoBehaviour
         if (dist < 0.0001f) return;
 
         Vector2 gravityStep = Physics2D.gravity * (rb.gravityScale * dt);
-        Vector2 predictedVel = rb.linearVelocity + gravityStep;
+        Vector2 pumpStep = Vector2.right * (swingInput * Mathf.Max(0f, swingPumpAcceleration) * dt);
+        Vector2 predictedVel = rb.linearVelocity + gravityStep + pumpStep;
         Vector2 predictedFromHook = fromHook + predictedVel * dt;
         float predictedDist = predictedFromHook.magnitude;
-        if (predictedDist <= ropeLength || predictedDist < 0.0001f) return; // rope is slack
+        if (predictedDist <= ropeLength || predictedDist < 0.0001f)
+        {
+            if (pumpStep.sqrMagnitude > 0f) rb.linearVelocity += pumpStep;
+            return; // rope is slack
+        }
 
         Vector2 targetFromHook;
         if (dist >= ropeLength - 0.01f)
@@ -475,6 +497,7 @@ public class GrappleHook : MonoBehaviour
     {
         if (!swinging) return;
         swinging = false;
+        swingInput = 0f;
         rb.linearDamping = defaultDamping;
     }
 
