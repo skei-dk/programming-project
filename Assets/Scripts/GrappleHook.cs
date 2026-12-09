@@ -75,9 +75,15 @@ public class GrappleHook : MonoBehaviour
     // swingKey: key that switches between pulling and swinging.
     public Key swingKey = Key.LeftShift;
     // swingGravity: gravity multiplier while swinging. Higher = faster, heavier swings; lower = slow, floaty swings.
-    public float swingGravity = 3f;
+    public float swingGravity = 4.5f;
     // swingDamping: air drag while swinging. Higher = settles under the hook sooner; 0 = swings almost forever.
-    public float swingDamping = 0.6f;
+    public float swingDamping = 0.08f;
+    // swingMinLaunchSpeed: tangential boost when pressing Shift right at the start of a pull.
+    public float swingMinLaunchSpeed = 10f;
+    // swingMaxLaunchSpeed: tangential boost when pressing Shift at full pull speed.
+    public float swingMaxLaunchSpeed = 15f;
+    // swingMaxSpeed: max tangential speed while swinging (0 = no limit). Keeps long swings controlled.
+    public float swingMaxSpeed = 22f;
     // swingMinLength: shortest rope length (units). Higher = never swings too close to the hook point.
     public float swingMinLength = 1f;
     // swingReleaseKeepsMomentum: Space while swinging lets go and keeps the swing speed (true) or stops in place (false).
@@ -274,10 +280,10 @@ public class GrappleHook : MonoBehaviour
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up;
         Launch(h, dir, distance);
 
-        // Sending out a new hand recalls the old hand (and cancels its pull if active)
+        // Sending out a new hand recalls the old hand (and cancels its pull/swing if active, keeping swing momentum)
         if (other.state == State.Flying || other.state == State.Bouncing || other.state == State.Attached)
         {
-            if (pulling || swinging) EndPull(false);
+            if (pulling || swinging) BreakHook();
             else StartReturn(other);
         }
     }
@@ -369,7 +375,9 @@ public class GrappleHook : MonoBehaviour
 
     void BreakHook()
     {
-        EndPull(false, swinging && swingReleaseKeepsMomentum);
+        bool keepMomentum = swinging && swingReleaseKeepsMomentum;
+        EndPull(false, keepMomentum);
+        if (keepMomentum) player.PreserveAirMomentum();
     }
 
     // Stop pulling and hang on the hook like on a rope; the current distance becomes the rope length
@@ -377,29 +385,84 @@ public class GrappleHook : MonoBehaviour
     {
         pulling = false;
         swinging = true;
-        ropeLength = Mathf.Max(swingMinLength, Vector2.Distance(rb.position, pullHand.hookPoint));
-        // Drop the pull speed toward the hook so the rope stays tight and the swing starts right away (no sag)
-        Vector2 toHook = (pullHand.hookPoint - rb.position).normalized;
-        float inward = Vector2.Dot(rb.linearVelocity, toHook);
-        if (inward > 0f) rb.linearVelocity -= toHook * inward;
+
+        Vector2 fromHook = rb.position - pullHand.hookPoint;
+        float dist = fromHook.magnitude;
+        ropeLength = Mathf.Max(swingMinLength, dist);
+
+        Vector2 n = dist > 0.0001f ? fromHook / dist : Vector2.down;
+        Vector2 v = rb.linearVelocity;
+
+        // Measure pull speed toward the hook; if FixedUpdate has not ticked yet on the grab frame, use currentPullSpeed
+        float radial = Vector2.Dot(v, n);
+        float inward = Mathf.Max(0f, -radial);
+        if (timer <= 0f) inward = Mathf.Max(inward, currentPullSpeed);
+
+        // Keep any existing tangential speed and cancel radial motion so the rope stays tight
+        Vector2 tangentVel = v - n * radial;
+
+        // Remap pull speed [pullStartSpeed..pullSpeed] into a consistent [swingMinLaunchSpeed..swingMaxLaunchSpeed] kick
+        float maxRefSpeed = pullSpeed > pullStartSpeed ? pullSpeed : pullStartSpeed + 10f;
+        float pullT = Mathf.InverseLerp(pullStartSpeed, maxRefSpeed, inward);
+        float launchSpeed = Mathf.Lerp(swingMinLaunchSpeed, swingMaxLaunchSpeed, pullT);
+
+        // Smooth angle falloff: 0 when nearly vertical, full launch speed from ~30 degrees and wider
+        Vector2 downhill = Vector2.down - n * Vector2.Dot(Vector2.down, n);
+        float angleFactor = downhill.magnitude; // = |n.x|: 0 when vertical, 1 when horizontal
+        float angleScale = Mathf.SmoothStep(0.05f, 0.5f, angleFactor);
+        if (angleScale > 0.001f && launchSpeed > 0f)
+        {
+            Vector2 downhillDir = downhill / angleFactor;
+            tangentVel += downhillDir * (launchSpeed * angleScale);
+        }
+
+        if (swingMaxSpeed > 0f && tangentVel.sqrMagnitude > swingMaxSpeed * swingMaxSpeed)
+            tangentVel = tangentVel.normalized * swingMaxSpeed;
+
+        rb.linearVelocity = tangentVel;
         rb.gravityScale = swingGravity;
         rb.linearDamping = swingDamping;
     }
 
     // Rope done by hand (no Unity joint, so collisions stay normal):
-    // if the player is farther than the rope length, cancel the outward speed and pull him back to the rope
+    // predicts the next physics step with gravity and keeps the player on the rope arc without bleeding tangential speed
     void ApplyRope()
     {
+        float dt = Time.fixedDeltaTime;
         Vector2 fromHook = rb.position - pullHand.hookPoint;
         float dist = fromHook.magnitude;
-        if (dist <= ropeLength || dist < 0.0001f) return; // rope is slack
+        if (dist < 0.0001f) return;
 
-        Vector2 n = fromHook / dist;
-        Vector2 v = rb.linearVelocity;
-        float outward = Vector2.Dot(v, n);
-        if (outward > 0f) v -= n * outward;
-        v -= n * ((dist - ropeLength) / Time.fixedDeltaTime);
-        rb.linearVelocity = v;
+        Vector2 gravityStep = Physics2D.gravity * (rb.gravityScale * dt);
+        Vector2 predictedVel = rb.linearVelocity + gravityStep;
+        Vector2 predictedFromHook = fromHook + predictedVel * dt;
+        float predictedDist = predictedFromHook.magnitude;
+        if (predictedDist <= ropeLength || predictedDist < 0.0001f) return; // rope is slack
+
+        Vector2 targetFromHook;
+        if (dist >= ropeLength - 0.01f)
+        {
+            // Rope is already taut: advance along the exact circle arc using tangential speed (preserves swing energy)
+            Vector2 n = fromHook / dist;
+            Vector2 tangent = new Vector2(-n.y, n.x);
+            float vt = Vector2.Dot(predictedVel, tangent);
+            if (swingMaxSpeed > 0f) vt = Mathf.Clamp(vt, -swingMaxSpeed, swingMaxSpeed);
+            float excess = dist - ropeLength;
+            float targetRadius = excess > 0.02f ? dist - Mathf.Min(excess, 0.05f) : ropeLength;
+            float dTheta = (vt * dt) / targetRadius;
+            float cos = Mathf.Cos(dTheta);
+            float sin = Mathf.Sin(dTheta);
+            Vector2 rotatedN = new Vector2(n.x * cos - n.y * sin, n.x * sin + n.y * cos);
+            targetFromHook = rotatedN * targetRadius;
+        }
+        else
+        {
+            // Just caught on a slack rope: clamp predicted position onto the rope circle
+            targetFromHook = (predictedFromHook / predictedDist) * ropeLength;
+        }
+
+        Vector2 desiredVelAfterGravity = (targetFromHook - fromHook) / dt;
+        rb.linearVelocity = desiredVelAfterGravity - gravityStep;
     }
 
     void ResumePull()

@@ -26,6 +26,12 @@ public class PlayerMovement : MonoBehaviour
     // jumpBufferTime: seconds a Space press is remembered before landing. Higher = earlier presses still jump; 0 = off.
     public float jumpBufferTime = 0.1f;
 
+    [Header("Air momentum (after swing)")]
+    // airMomentumDrag: horizontal slowdown in mid-air after releasing a swing when not opposing it. Lower = flies farther; 0 = no drag.
+    public float airMomentumDrag = 1.5f;
+    // airControlAcceleration: how fast A/D steers or brakes in mid-air after releasing a swing. Higher = sharper air control.
+    public float airControlAcceleration = 25f;
+
     [Header("Ground check")]
     // groundLayer: layers that count as ground (set to Ground).
     public LayerMask groundLayer;
@@ -37,9 +43,16 @@ public class PlayerMovement : MonoBehaviour
     SpriteRenderer sr;
     Animator anim;
     float coyoteTimer, bufferTimer;
+    bool preserveAirMomentum;
 
     // Set by GrappleHook while it moves the player; walking, jumping and gravity are paused
     [HideInInspector] public bool controlsLocked;
+
+    // Called by GrappleHook when releasing a swing so horizontal launch momentum isn't overwritten in mid-air
+    public void PreserveAirMomentum()
+    {
+        preserveAirMomentum = true;
+    }
 
     void Awake()
     {
@@ -57,13 +70,40 @@ public class PlayerMovement : MonoBehaviour
         {
             coyoteTimer = 0f;
             bufferTimer = 0f;
+            preserveAirMomentum = false;
             return;
         }
+
+        bool groundedNow = IsGrounded() && rb.linearVelocity.y <= 0.01f;
+        if (groundedNow) preserveAirMomentum = false;
 
         float x = 0;
         if (Keyboard.current.aKey.isPressed) x -= 1;
         if (Keyboard.current.dKey.isPressed) x += 1;
-        rb.linearVelocity = new Vector2(x * moveSpeed, rb.linearVelocity.y);
+
+        float vx;
+        if (preserveAirMomentum)
+        {
+            vx = rb.linearVelocity.x;
+            float dt = Time.deltaTime;
+            if (x == 0f)
+            {
+                vx = Mathf.MoveTowards(vx, 0f, airMomentumDrag * dt);
+            }
+            else if (Mathf.Sign(x) == Mathf.Sign(vx) && Mathf.Abs(vx) > moveSpeed)
+            {
+                vx = Mathf.MoveTowards(vx, x * moveSpeed, airMomentumDrag * dt);
+            }
+            else
+            {
+                vx = Mathf.MoveTowards(vx, x * moveSpeed, airControlAcceleration * dt);
+            }
+        }
+        else
+        {
+            vx = x * moveSpeed;
+        }
+        rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
 
         // Coyote time: refresh the timer while standing, count down in the air
         if (IsGrounded() && rb.linearVelocity.y <= 0.01f) coyoteTimer = coyoteTime;
