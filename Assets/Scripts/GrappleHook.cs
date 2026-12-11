@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.Tilemaps;
 
 // Grapple hooks (two alternating hands): hold LMB or RMB to charge, release to throw toward the cursor.
 // Hits a surface with little length left = grabs and pulls the player. Too much length left = bounces off.
@@ -105,6 +106,7 @@ public class GrappleHook : MonoBehaviour
         public LineRenderer line;
         public Vector2 pos, dir, hookPoint, hookNormal;
         public float throwDistance, traveled, returnSpeed;
+        public bool allowWallHang = true;
     }
 
     readonly Hand[] hands = { new Hand(), new Hand() };
@@ -333,7 +335,7 @@ public class GrappleHook : MonoBehaviour
         {
             h.pos = hit.point;
             float leftover = h.throwDistance - h.traveled - hit.distance;
-            if (leftover <= grabRange) Grab(h, hit.point, hit.normal);
+            if (leftover <= grabRange) Grab(h, hit);
             else Bounce(h, hit.normal);
             return;
         }
@@ -342,12 +344,31 @@ public class GrappleHook : MonoBehaviour
         if (h.traveled >= h.throwDistance - 0.001f) StartReturn(h); // missed
     }
 
-    void Grab(Hand h, Vector2 point, Vector2 normal)
+    void Grab(Hand h, RaycastHit2D hit)
     {
-        h.hookPoint = point;
-        h.hookNormal = normal;
+        h.hookPoint = hit.point;
+        h.hookNormal = hit.normal;
+        h.allowWallHang = CanHangOnHit(hit, h.dir);
         h.state = State.Attached;
         StartPull(h);
+    }
+
+    bool CanHangOnHit(RaycastHit2D hit, Vector2 rayDir)
+    {
+        Tilemap tilemap = hit.collider.GetComponent<Tilemap>();
+        if (tilemap == null) tilemap = hit.collider.GetComponentInParent<Tilemap>();
+        if (tilemap != null)
+        {
+            Vector3Int cell = tilemap.WorldToCell(hit.point - hit.normal * 0.05f);
+            TileBase tile = tilemap.GetTile(cell);
+            if (tile == null)
+            {
+                cell = tilemap.WorldToCell(hit.point + rayDir * 0.05f);
+                tile = tilemap.GetTile(cell);
+            }
+            if (tile is NoHangTile noHang) return noHang.allowWallHang;
+        }
+        return true;
     }
 
     void StartPull(Hand h)
@@ -370,8 +391,8 @@ public class GrappleHook : MonoBehaviour
         Unlock();
         foreach (var h in hands)
             if (h.state == State.Attached) StartReturn(h);
-        // Reached a wall or ceiling: stick to it (floor = just let go)
-        if (reached && wallHang != null)
+        // Reached a wall or ceiling: stick to it unless the hooked tile forbids hanging (floor = just let go)
+        if (reached && pullHand.allowWallHang && wallHang != null)
         {
             wallHang.TryAttach(pullHand.hookNormal);
             if (wallHang.IsHanging)
