@@ -38,10 +38,20 @@ public class PlayerMovement : MonoBehaviour
     // groundCheckDistance: how far below the feet we look for ground. Too high = can jump slightly in mid-air.
     public float groundCheckDistance = 0.05f;
 
+    [Header("Noclip")]
+    // noclipKey: key that toggles noclip mode on/off (also accepts Numpad minus when set to Minus).
+    public Key noclipKey = Key.Minus;
+    // noclipSpeed: free-flight speed while noclip is active. Higher = flies faster.
+    public float noclipSpeed = 8f;
+
+    public bool IsNoclip { get; private set; }
+
     Rigidbody2D rb;
     BoxCollider2D col;
     SpriteRenderer sr;
     Animator anim;
+    WallHang wallHang;
+    GrappleHook grappleHook;
     float coyoteTimer, bufferTimer;
     bool preserveAirMomentum;
 
@@ -60,12 +70,74 @@ public class PlayerMovement : MonoBehaviour
         col = GetComponent<BoxCollider2D>();
         sr = GetComponent<SpriteRenderer>();
         anim = GetComponent<Animator>();
+        wallHang = GetComponent<WallHang>();
+        grappleHook = GetComponent<GrappleHook>();
         // Zero friction so the player slides down walls instead of sticking to them
         col.sharedMaterial = new PhysicsMaterial2D("NoFriction") { friction = 0f };
     }
 
+    void SetNoclip(bool enabled)
+    {
+        IsNoclip = enabled;
+        coyoteTimer = 0f;
+        bufferTimer = 0f;
+        preserveAirMomentum = false;
+
+        if (enabled)
+        {
+            if (wallHang != null) wallHang.Detach();
+            if (grappleHook != null) grappleHook.CancelHook();
+            controlsLocked = false;
+            col.enabled = false;
+            rb.gravityScale = 0f;
+            rb.linearVelocity = Vector2.zero;
+        }
+        else
+        {
+            col.enabled = true;
+            rb.gravityScale = fallGravity;
+            rb.linearVelocity = Vector2.zero;
+        }
+    }
+
     void Update()
     {
+        var kb = Keyboard.current;
+        if (kb != null && (kb[noclipKey].wasPressedThisFrame || (noclipKey == Key.Minus && kb.numpadMinusKey.wasPressedThisFrame)))
+        {
+            SetNoclip(!IsNoclip);
+        }
+
+        if (IsNoclip)
+        {
+            float nx = 0f;
+            float ny = 0f;
+            if (kb != null)
+            {
+                if (kb.aKey.isPressed) nx -= 1f;
+                if (kb.dKey.isPressed) nx += 1f;
+                if (kb.sKey.isPressed) ny -= 1f;
+                if (kb.wKey.isPressed) ny += 1f;
+            }
+
+            Vector2 dir = new Vector2(nx, ny);
+            if (dir.sqrMagnitude > 1f) dir.Normalize();
+
+            rb.gravityScale = 0f;
+            rb.linearVelocity = dir * noclipSpeed;
+
+            if (sr != null && nx != 0f)
+                sr.flipX = nx < 0f;
+
+            if (anim != null)
+            {
+                anim.SetFloat("Speed", Mathf.Abs(rb.linearVelocity.x));
+                anim.SetBool("IsGrounded", false);
+                anim.SetFloat("VelocityY", rb.linearVelocity.y);
+            }
+            return;
+        }
+
         if (controlsLocked)
         {
             coyoteTimer = 0f;

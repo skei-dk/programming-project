@@ -277,6 +277,7 @@ public class GrappleHook : MonoBehaviour
 
     void TryStartCharge(int index, ButtonControl button)
     {
+        if (player.IsNoclip) return; // disabled while noclip is active
         if (wallHang != null && wallHang.IsHanging) return; // cannot throw while hanging on a wall or ceiling
         Hand h = hands[index];
         Hand other = hands[1 - index];
@@ -388,6 +389,16 @@ public class GrappleHook : MonoBehaviour
         h.dir = new Vector2(side, 1f).normalized;
         h.traveled = 0f;
         h.state = State.Bouncing;
+    }
+
+    public void CancelHook()
+    {
+        StopSwing();
+        pulling = false;
+        Unlock();
+        foreach (var h in hands)
+            h.state = State.Idle;
+        UpdateVisuals();
     }
 
     void BreakHook()
