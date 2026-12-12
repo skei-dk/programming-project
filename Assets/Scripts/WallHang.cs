@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.InputSystem;
 
 // Wall/ceiling hang: after the hook pulls the player to a side wall or ceiling, the player sticks to it.
@@ -23,12 +24,33 @@ public class WallHang : MonoBehaviour
     [Header("Wall detection")]
     // minWallSteepness: normal.y threshold to tell floor, wall and ceiling apart (0..1). Higher = stricter vertical/horizontal check.
     [Range(0f, 1f)] public float minWallSteepness = 0.7f;
+    // ceilingCheckDistance: how far above the player's head we verify a real ceiling before entering ceiling-hang mode.
+    public float ceilingCheckDistance = 0.25f;
+
+    [Header("Attach Sound")]
+    // attachSound: audio clip played when the player attaches to a wall or ceiling (not when the hook hits).
+    public AudioClip attachSound;
+    // sfxMixerGroup: optional Audio Mixer Group (e.g. SFX) to route this sound through.
+    public AudioMixerGroup sfxMixerGroup;
+    // attachVolume: volume / gain of the attach sound (0 = muted, 1 = original, > 1 = boosted louder than the clip).
+    [Range(0f, 5f)] public float attachVolume = 1f;
+    // attachStartTime: start offset in seconds (supports tenths/hundredths, e.g. 0.05).
+    [Range(0f, 1f)] public float attachStartTime = 0f;
+    // attachEndTime: end time in seconds (supports tenths/hundredths; 0 or <= startTime = play until the end).
+    [Range(0f, 1f)] public float attachEndTime = 0f;
 
     public bool IsHanging { get; private set; }
 
     PlayerMovement player;
     Rigidbody2D rb;
+    BoxCollider2D col;
     SpriteRenderer sr;
+    AudioSource audioSource;
+    AudioClip trimmedClip;
+    AudioClip cachedSourceClip;
+    float cachedStartTime = -1f;
+    float cachedEndTime = -1f;
+    float cachedVolume = -1f;
     float wallSide;        // -1 = wall on the left, 1 = wall on the right
     bool facingWall;
     bool isCeiling;
@@ -38,15 +60,45 @@ public class WallHang : MonoBehaviour
     {
         player = GetComponent<PlayerMovement>();
         rb = GetComponent<Rigidbody2D>();
+        col = GetComponent<BoxCollider2D>();
         sr = GetComponent<SpriteRenderer>();
+        audioSource = GetComponent<AudioSource>();
+        if (audioSource == null)
+        {
+            audioSource = gameObject.AddComponent<AudioSource>();
+            audioSource.playOnAwake = false;
+            audioSource.spatialBlend = 0f;
+        }
+        EnsureTrimmedClip();
+    }
+
+    void OnDestroy()
+    {
+        if (trimmedClip != null) Destroy(trimmedClip);
     }
 
     // Called by GrappleHook when the pull ends. normal = surface direction at the hook point.
     public void TryAttach(Vector2 normal)
     {
+        TryAttach(normal, rb.position - normal, true);
+    }
+
+    public void TryAttach(Vector2 normal, Vector2 hookPoint, bool playSound = true)
+    {
         if (normal.y > minWallSteepness) return; // floor (surface below): do not stick
 
-        isCeiling = normal.y < -minWallSteepness;
+        bool ceiling = normal.y < -minWallSteepness;
+        float side = -Mathf.Sign(normal.x);
+
+        // Safety check: only stay in ceiling mode if there is actually a ceiling above the player's head;
+        // otherwise treat it as a side wall so the player can still wall-jump up.
+        if (ceiling && !HasCeilingAbove())
+        {
+            ceiling = false;
+            side = DetectWallSide(hookPoint);
+        }
+
+        isCeiling = ceiling;
         lockTimer = 0f;
         IsHanging = true;
         player.controlsLocked = true;
@@ -55,10 +107,97 @@ public class WallHang : MonoBehaviour
 
         if (!isCeiling)
         {
-            wallSide = -Mathf.Sign(normal.x);
+            wallSide = side;
             facingWall = true;
             Face(wallSide);
         }
+
+        if (playSound) PlayAttachSound();
+    }
+
+    public void PlayAttachSound()
+    {
+        if (attachSound == null || audioSource == null) return;
+
+        EnsureTrimmedClip();
+        if (trimmedClip == null) return;
+
+        audioSource.Stop();
+        audioSource.clip = trimmedClip;
+        audioSource.volume = Mathf.Clamp01(attachVolume);
+        if (sfxMixerGroup != null) audioSource.outputAudioMixerGroup = sfxMixerGroup;
+        audioSource.Play();
+    }
+
+    // Pre-slices the [attachStartTime..attachEndTime] range and bakes gain (> 1) into an in-memory PCM AudioClip
+    // so playback starts immediately at the exact sample with zero seeking or scheduling delay.
+    void EnsureTrimmedClip()
+    {
+        if (attachSound == null) return;
+        if (trimmedClip != null &&
+            cachedSourceClip == attachSound &&
+            Mathf.Approximately(cachedStartTime, attachStartTime) &&
+            Mathf.Approximately(cachedEndTime, attachEndTime) &&
+            Mathf.Approximately(cachedVolume, attachVolume))
+        {
+            return;
+        }
+
+        if (attachSound.loadState != AudioDataLoadState.Loaded)
+            attachSound.LoadAudioData();
+
+        int totalSamples = attachSound.samples;
+        int channels = attachSound.channels;
+        int freq = attachSound.frequency;
+        float clipLength = attachSound.length;
+        if (totalSamples <= 0 || channels <= 0 || freq <= 0 || clipLength <= 0f) return;
+
+        float start = Mathf.Clamp(attachStartTime, 0f, Mathf.Max(0f, clipLength - 0.001f));
+        float end = attachEndTime > start ? Mathf.Min(attachEndTime, clipLength) : clipLength;
+
+        int startSample = Mathf.Clamp(Mathf.RoundToInt(start * freq), 0, totalSamples - 1);
+        int endSample = Mathf.Clamp(Mathf.RoundToInt(end * freq), startSample + 1, totalSamples);
+        int sampleCount = endSample - startSample;
+        if (sampleCount <= 0) return;
+
+        float[] data = new float[sampleCount * channels];
+        if (!attachSound.GetData(data, startSample)) return;
+
+        float gain = attachVolume > 1f ? attachVolume : 1f;
+        if (gain > 1.001f)
+        {
+            for (int i = 0; i < data.Length; i++)
+                data[i] = Mathf.Clamp(data[i] * gain, -1f, 1f);
+        }
+
+        if (trimmedClip != null) Destroy(trimmedClip);
+        trimmedClip = AudioClip.Create("AttachSoundTrimmed", sampleCount, channels, freq, false);
+        trimmedClip.SetData(data, 0);
+
+        cachedSourceClip = attachSound;
+        cachedStartTime = attachStartTime;
+        cachedEndTime = attachEndTime;
+        cachedVolume = attachVolume;
+    }
+
+    bool HasCeilingAbove()
+    {
+        if (col == null || !col.enabled) return true;
+        Vector2 checkSize = new Vector2(col.bounds.size.x * 0.6f, col.bounds.size.y);
+        return Physics2D.BoxCast(col.bounds.center, checkSize, 0f, Vector2.up, ceilingCheckDistance, player.groundLayer);
+    }
+
+    float DetectWallSide(Vector2 hookPoint)
+    {
+        if (col != null && col.enabled)
+        {
+            Vector2 checkSize = new Vector2(col.bounds.size.x, col.bounds.size.y * 0.6f);
+            bool hitRight = Physics2D.BoxCast(col.bounds.center, checkSize, 0f, Vector2.right, ceilingCheckDistance, player.groundLayer);
+            bool hitLeft = Physics2D.BoxCast(col.bounds.center, checkSize, 0f, Vector2.left, ceilingCheckDistance, player.groundLayer);
+            if (hitRight && !hitLeft) return 1f;
+            if (hitLeft && !hitRight) return -1f;
+        }
+        return hookPoint.x >= rb.position.x ? 1f : -1f;
     }
 
     public void Detach()
