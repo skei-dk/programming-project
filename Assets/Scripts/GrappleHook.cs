@@ -47,6 +47,8 @@ public class GrappleHook : MonoBehaviour
     public float slowdownCurve = 1.5f;
     // grabRange: max length left over when hitting a surface that still lets the hook grab. Higher = easier to grab; lower = needs precise charge.
     public float grabRange = 3f;
+    // cornerSnapDistance: when hitting the underside of a block near its side edge, snap the grab onto that side wall (units). 0 = off.
+    public float cornerSnapDistance = 0.5f;
     // bounceDistance: how far the hand bounces up and sideways on overshoot. Higher = bigger bounce.
     public float bounceDistance = 1.5f;
     // hookLayer: layers the hook can hit (set to Ground).
@@ -69,6 +71,8 @@ public class GrappleHook : MonoBehaviour
     public float pullSpeed = 24f;
     // stopDistance: the pull ends this close to the hook point. Higher = stops farther from the wall.
     public float stopDistance = 0.6f;
+    // attachSoundLeadDistance: play the WallHang attach sound this far before stopDistance so audio hits right on visual contact. 0 = play on attach.
+    [Min(0f)] public float attachSoundLeadDistance = 0.6f;
     // maxPullTime: safety limit for one pull in seconds. Lower = pull gives up sooner when stuck.
     public float maxPullTime = 1.5f;
 
@@ -122,6 +126,7 @@ public class GrappleHook : MonoBehaviour
     Vector2 lastPos;
 
     bool pulling;
+    bool attachSoundPlayedThisPull;
     Hand pullHand;
 
     // Swing: the rope only stops the player from getting farther than ropeLength; gravity does the rest
@@ -266,6 +271,19 @@ public class GrappleHook : MonoBehaviour
 
         float minStep = Mathf.Min(0.02f, speed * dt * 0.25f);
         bool stuck = timer > 0.1f && (rb.position - lastPos).sqrMagnitude < minStep * minStep;
+
+        // Play attach sound slightly ahead of stopping so it lands right on visual contact (compensates audio buffer latency)
+        if (!attachSoundPlayedThisPull &&
+            attachSoundLeadDistance > 0f &&
+            wallHang != null &&
+            pullHand.allowWallHang &&
+            pullHand.hookNormal.y <= wallHang.minWallSteepness &&
+            dist <= stopDistance + attachSoundLeadDistance)
+        {
+            attachSoundPlayedThisPull = true;
+            wallHang.PlayAttachSound();
+        }
+
         if (dist <= stopDistance || stuck || timer >= maxPullTime)
         {
             bool reachedSurface = dist <= stopDistance || (stuck && dist <= stopDistance + 1f);
@@ -346,11 +364,76 @@ public class GrappleHook : MonoBehaviour
 
     void Grab(Hand h, RaycastHit2D hit)
     {
+        Vector2 rayDir = h.dir;
+        if (TrySnapCeilingToSideWall(hit, out RaycastHit2D sideHit, out Vector2 sideRayDir))
+        {
+            hit = sideHit;
+            rayDir = sideRayDir;
+            h.pos = hit.point;
+        }
+
         h.hookPoint = hit.point;
         h.hookNormal = hit.normal;
-        h.allowWallHang = CanHangOnHit(hit, h.dir);
+        h.allowWallHang = CanHangOnHit(hit, rayDir);
         h.state = State.Attached;
         StartPull(h);
+    }
+
+    // If the hook clips the underside of a block near an exposed side edge (toward the player),
+    // redirect the grab onto that side wall so climbing pillars doesn't accidentally attach as a ceiling.
+    bool TrySnapCeilingToSideWall(RaycastHit2D hit, out RaycastHit2D sideHit, out Vector2 sideRayDir)
+    {
+        sideHit = default;
+        sideRayDir = Vector2.zero;
+
+        if (cornerSnapDistance <= 0f) return false;
+        float steepness = wallHang != null ? wallHang.minWallSteepness : 0.7f;
+        if (hit.normal.y >= -steepness) return false; // not a ceiling/underside hit
+
+        float dx = rb.position.x - hit.point.x;
+        if (Mathf.Abs(dx) < 0.05f) return false; // player is directly underneath, keep as ceiling
+
+        float towardPlayer = Mathf.Sign(dx);
+        float insideY = hit.point.y + 0.08f;
+
+        // Step outward toward the player to find where the underside ends (real ceilings stay solid)
+        const int steps = 4;
+        Vector2 probe = Vector2.zero;
+        bool foundEdge = false;
+        for (int i = 1; i <= steps; i++)
+        {
+            float d = cornerSnapDistance * (i / (float)steps);
+            Vector2 p = new Vector2(hit.point.x + towardPlayer * d, insideY);
+            if (!Physics2D.OverlapPoint(p, hookLayer))
+            {
+                probe = p;
+                foundEdge = true;
+                break;
+            }
+        }
+        if (!foundEdge) return false;
+
+        Vector2 inwardDir = new Vector2(-towardPlayer, 0f);
+        RaycastHit2D wall = Physics2D.Raycast(probe, inwardDir, cornerSnapDistance + 0.05f, hookLayer);
+        if (wall.collider == null || Mathf.Abs(wall.normal.y) > steepness) return false;
+        if (Mathf.Sign(wall.normal.x) != towardPlayer) return false;
+
+        // Lift the grab slightly up the side wall if it continues vertically, so the player pulls cleanly beside the block
+        Vector2 higherProbe = new Vector2(wall.point.x + towardPlayer * 0.1f, hit.point.y + 0.35f);
+        if (!Physics2D.OverlapPoint(higherProbe, hookLayer))
+        {
+            RaycastHit2D higherWall = Physics2D.Raycast(higherProbe, inwardDir, 0.2f, hookLayer);
+            if (higherWall.collider != null &&
+                Mathf.Abs(higherWall.normal.y) <= steepness &&
+                Mathf.Abs(higherWall.point.x - wall.point.x) < 0.05f)
+            {
+                wall = higherWall;
+            }
+        }
+
+        sideHit = wall;
+        sideRayDir = inwardDir;
+        return true;
     }
 
     bool CanHangOnHit(RaycastHit2D hit, Vector2 rayDir)
@@ -375,6 +458,7 @@ public class GrappleHook : MonoBehaviour
     {
         if (wallHang != null) wallHang.Detach();
         pulling = true;
+        attachSoundPlayedThisPull = false;
         pullHand = h;
         currentPullSpeed = Mathf.Max(0.1f, pullStartSpeed);
         timer = 0f;
@@ -394,7 +478,7 @@ public class GrappleHook : MonoBehaviour
         // Reached a wall or ceiling: stick to it unless the hooked tile forbids hanging (floor = just let go)
         if (reached && pullHand.allowWallHang && wallHang != null)
         {
-            wallHang.TryAttach(pullHand.hookNormal);
+            wallHang.TryAttach(pullHand.hookNormal, pullHand.hookPoint, !attachSoundPlayedThisPull);
             if (wallHang.IsHanging)
             {
                 foreach (var h in hands)
