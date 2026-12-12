@@ -115,6 +115,15 @@ public class GrappleHook : MonoBehaviour
 
     readonly Hand[] hands = { new Hand(), new Hand() };
 
+    // Read-only info for HookVisuals (hand sprites, chain, cursor); does not change the hook logic
+    public int HandCount => hands.Length;
+    public bool IsHandOut(int i) => hands[i].state != State.Idle && hands[i].state != State.Charging;
+    public bool IsHandGrabbing(int i) => hands[i].state == State.Attached;
+    public bool IsHandReturning(int i) => hands[i].state == State.Returning;
+    public Vector2 HandPosition(int i) => hands[i].pos;
+    public LineRenderer HandLine(int i) => hands[i].line;
+    public bool IsCharging => hands[0].state == State.Charging || hands[1].state == State.Charging;
+
     PlayerMovement player;
     WallHang wallHang;
     Rigidbody2D rb;

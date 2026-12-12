@@ -1150,6 +1150,7 @@ GameObject:
   - component: {fileID: 2017298584}
   - component: {fileID: 2017298583}
   - component: {fileID: 2017298585}
+  - component: {fileID: 2017298586}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -1331,6 +1332,8 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 8
   groundCheckDistance: 0.05
+  noclipKey: 13
+  noclipSpeed: 8
   controlsLocked: 0
 --- !u!95 &2017298582
 Animator:
@@ -1384,6 +1387,7 @@ MonoBehaviour:
   slowdownStart: 0.25
   slowdownCurve: 1.5
   grabRange: 3
+  cornerSnapDistance: 0.5
   bounceDistance: 1.5
   hookLayer:
     serializedVersion: 2
@@ -1395,6 +1399,7 @@ MonoBehaviour:
   pullAcceleration: 45
   pullSpeed: 16
   stopDistance: 0.6
+  attachSoundLeadDistance: 0.6
   maxPullTime: 1.5
   swingKey: 51
   swingGravity: 4.5
@@ -1534,6 +1539,34 @@ MonoBehaviour:
   kickOffSpeed: 9
   kickOffControlDelay: 0.2
   minWallSteepness: 0.7
+  ceilingCheckDistance: 0.25
+  attachSound: {fileID: 0}
+  sfxMixerGroup: {fileID: 0}
+  attachVolume: 1
+  attachStartTime: 0
+  attachEndTime: 0
+--- !u!114 &2017298586
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2017298576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94ba892187a58f54b83a4d51392fcc2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HookVisuals
+  handFlying: {fileID: 21300000, guid: a059ef3d2fd14598823878e95662cef3, type: 3}
+  handGrabbed: {fileID: 21300000, guid: 396f043b44d84b8b905b60b08965d259, type: 3}
+  handReturning: {fileID: 21300000, guid: 5339e6c02a8b44beaedb8a9c64b47587, type: 3}
+  handSortingOrder: 12
+  chainSprite: {fileID: 21300000, guid: 5caaab874f9d4083aaede6f7305d4612, type: 3}
+  chainScale: 1
+  chainTint: {r: 1, g: 1, b: 1, a: 1}
+  cursorNormal: {fileID: 21300000, guid: ab9d35bb1a2345dcbd63c69a22203fc9, type: 3}
+  cursorCharging: {fileID: 21300000, guid: 675393bbe48b443caa8ee961bc82e948, type: 3}
+  cursorSortingOrder: 100
 --- !u!1 &2121052296
 GameObject:
   m_ObjectHideFlags: 0
