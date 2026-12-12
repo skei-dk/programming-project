@@ -32,6 +32,10 @@ public class HookVisuals : MonoBehaviour
     public Sprite cursorCharging;
     // cursorSortingOrder: draw order of the cursor. Keep it the highest so it is always on top.
     public int cursorSortingOrder = 100;
+    // cursorScale: size multiplier of the drawn cursor (also scales the attached chargeDot and its offset proportionally).
+    [Min(0.1f)] public float cursorScale = 1f;
+    // cursorJitterOnCharge: tremble the cursor while charging using GrappleHook's chargeJitterStart and chargeJitterStrength.
+    public bool cursorJitterOnCharge = true;
 
     GrappleHook hook;
     SpriteRenderer[] handRenderers;
@@ -125,7 +129,24 @@ public class HookVisuals : MonoBehaviour
 
         cursorRenderer.sprite = hook.IsCharging && cursorCharging != null ? cursorCharging : cursorNormal;
         Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
-        cursorRenderer.transform.position = mouseWorld;
+        Vector2 jitter = Vector2.zero;
+        if (cursorJitterOnCharge && hook.IsCharging && hook.Charge > hook.chargeJitterStart && hook.chargeJitterStrength > 0f)
+        {
+            float jitterT = (hook.Charge - hook.chargeJitterStart) / Mathf.Max(0.0001f, 1f - hook.chargeJitterStart);
+            jitter = Random.insideUnitCircle * (hook.chargeJitterStrength * jitterT);
+        }
+        Vector2 cursorPos = mouseWorld + jitter;
+        cursorRenderer.transform.position = cursorPos;
+        cursorRenderer.transform.localScale = Vector3.one * cursorScale;
+
+        // Keep the charge dot pixel-locked and proportionally scaled with the cursor hand so they move and tremble as one piece
+        if (hook.showChargeDot && hook.chargeDot != null && hook.IsCharging)
+        {
+            hook.chargeDot.position = cursorPos + hook.chargeDotOffset * cursorScale;
+            float dotScale = hook.ChargeDotScaleFactor * cursorScale;
+            Vector3 baseScale = hook.ChargeDotBaseScale;
+            hook.chargeDot.localScale = new Vector3(baseScale.x * dotScale, baseScale.y * dotScale, baseScale.z);
+        }
     }
 
     void OnDisable()

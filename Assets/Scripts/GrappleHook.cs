@@ -22,6 +22,8 @@ public class GrappleHook : MonoBehaviour
     public float chargeCurve = 2.5f;
     // chargeDot: optional small sprite shown near the cursor while charging (can stay empty).
     public Transform chargeDot;
+    // showChargeDot: temporarily enable/disable the charge dot without unassigning it.
+    public bool showChargeDot = true;
     // chargeDotOffset: offset from the cursor in world units (default: slightly to the right).
     public Vector2 chargeDotOffset = new Vector2(0.5f, 0f);
     // Charge indicator colors: smoothly blends low -> mid -> high as you hold.
@@ -33,6 +35,7 @@ public class GrappleHook : MonoBehaviour
     // chargeJitterStrength: max tremble radius in world units at 100% charge. 0 = off.
     public float chargeJitterStrength = 0.06f;
     // chargeScaleMin / chargeScaleMax: size multiplier of chargeDot from 0% to 100% charge.
+    public bool scaleChargeDot = true;
     public float chargeScaleMin = 0.7f;
     public float chargeScaleMax = 1.3f;
 
@@ -47,6 +50,8 @@ public class GrappleHook : MonoBehaviour
     public float slowdownCurve = 1.5f;
     // grabRange: max length left over when hitting a surface that still lets the hook grab. Higher = easier to grab; lower = needs precise charge.
     public float grabRange = 3f;
+    // closeGrabDistance: surfaces within this distance from the player always grab (never miss from minDistance=0 and never bounce off). 0 = off.
+    [Min(0f)] public float closeGrabDistance = 1.5f;
     // cornerSnapDistance: when hitting the underside of a block near its side edge, snap the grab onto that side wall (units). 0 = off.
     public float cornerSnapDistance = 0.5f;
     // bounceDistance: how far the hand bounces up and sideways on overshoot. Higher = bigger bounce.
@@ -123,6 +128,9 @@ public class GrappleHook : MonoBehaviour
     public Vector2 HandPosition(int i) => hands[i].pos;
     public LineRenderer HandLine(int i) => hands[i].line;
     public bool IsCharging => hands[0].state == State.Charging || hands[1].state == State.Charging;
+    public float Charge => charge;
+    public Vector3 ChargeDotBaseScale => chargeDotBaseScale;
+    public float ChargeDotScaleFactor => scaleChargeDot ? Mathf.Lerp(chargeScaleMin, chargeScaleMax, charge) : 1f;
 
     PlayerMovement player;
     WallHang wallHang;
@@ -322,6 +330,7 @@ public class GrappleHook : MonoBehaviour
     void Throw(Hand h, Hand other)
     {
         float distance = Mathf.Lerp(minDistance, maxDistance, charge);
+        if (closeGrabDistance > 0f) distance = Mathf.Max(distance, closeGrabDistance);
         Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
         Vector2 dir = mouseWorld - rb.position;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up;
@@ -361,8 +370,9 @@ public class GrappleHook : MonoBehaviour
         if (hit.collider != null)
         {
             h.pos = hit.point;
-            float leftover = h.throwDistance - h.traveled - hit.distance;
-            if (leftover <= grabRange) Grab(h, hit);
+            float totalDist = h.traveled + hit.distance;
+            float leftover = h.throwDistance - totalDist;
+            if (leftover <= grabRange || totalDist <= closeGrabDistance) Grab(h, hit);
             else Bounce(h, hit.normal);
             return;
         }
@@ -650,8 +660,9 @@ public class GrappleHook : MonoBehaviour
         bool charging = hands[0].state == State.Charging || hands[1].state == State.Charging;
         if (chargeDot != null)
         {
-            chargeDot.gameObject.SetActive(charging);
-            if (charging)
+            bool showDot = showChargeDot && charging;
+            chargeDot.gameObject.SetActive(showDot);
+            if (showDot)
             {
                 if (Camera.main != null)
                 {
@@ -664,7 +675,7 @@ public class GrappleHook : MonoBehaviour
                     }
                     chargeDot.position = mouseWorld + chargeDotOffset + jitter;
                 }
-                float scale = Mathf.Lerp(chargeScaleMin, chargeScaleMax, charge);
+                float scale = ChargeDotScaleFactor;
                 chargeDot.localScale = new Vector3(
                     chargeDotBaseScale.x * scale,
                     chargeDotBaseScale.y * scale,
