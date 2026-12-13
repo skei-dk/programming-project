@@ -27,6 +27,8 @@ public class HandCursor : MonoBehaviour
     public Vector2 hotspotPoint = new Vector2(0.56f, 0.468f);
     // canvasSortOrder: UI Canvas sort order so the cursor stays above everything.
     public int canvasSortOrder = 1000;
+    // flipWhenLeftOfPlayer: mirror the hand horizontally to face left whenever the cursor is to the left of the player.
+    public bool flipWhenLeftOfPlayer = true;
 
     [Header("Pull-Back Rotation & Tension Curve")]
     // useHookChargeCurve: false = sculpt tension purely with pullCurve over hold time (0..1); true = feed GrappleHook's chargeCurve into pullCurve.
@@ -260,12 +262,26 @@ public class HandCursor : MonoBehaviour
         if (angleStep > 0.01f)
             totalAngle = Mathf.Round(totalAngle / angleStep) * angleStep;
 
-        // Place wrist so that hotspotPoint (palm/grip) aligns with the mouse pointer at rest
+        // Flip horizontally to face left when the cursor is to the left of the player
         Vector2 mouseScreen = Mouse.current.position.ReadValue();
+        bool facingLeft = false;
+        if (flipWhenLeftOfPlayer && Camera.main != null)
+        {
+            Vector3 playerScreen = Camera.main.WorldToScreenPoint(transform.position);
+            facingLeft = mouseScreen.x < playerScreen.x;
+        }
+        float dirSign = facingLeft ? -1f : 1f;
+
+        // Place wrist so that hotspotPoint (palm/grip) aligns with the mouse pointer at rest
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, mouseScreen, null, out Vector2 localMouse);
-        Vector2 wristToHotspot = Rotate(Vector2.Scale(hotspotPoint - wristPivot, rectSize), baseAngle);
-        cursorRect.anchoredPosition = localMouse - wristToHotspot + animPosOffset + shakePos;
-        cursorRect.localRotation = Quaternion.Euler(0f, 0f, totalAngle);
+        Vector2 localHotspotOffset = Vector2.Scale(hotspotPoint - wristPivot, rectSize);
+        localHotspotOffset.x *= dirSign;
+        Vector2 wristToHotspot = Rotate(localHotspotOffset, baseAngle * dirSign);
+        Vector2 mirroredAnimPos = new Vector2(animPosOffset.x * dirSign, animPosOffset.y);
+
+        cursorRect.localScale = new Vector3(dirSign, 1f, 1f);
+        cursorRect.anchoredPosition = localMouse - wristToHotspot + mirroredAnimPos + shakePos;
+        cursorRect.localRotation = Quaternion.Euler(0f, 0f, totalAngle * dirSign);
 
         // Update 100% charge flash overlay
         if (flashTimer > 0f)

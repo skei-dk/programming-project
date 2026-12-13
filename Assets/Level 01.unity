@@ -234,8 +234,8 @@ Camera:
     serializedVersion: 2
     x: 0
     y: 0
-    width: 0.9990987
-    height: 1
+    width: 1
+    height: 0.9988511
   near clip plane: 0.3
   far clip plane: 1000
   field of view: 60
@@ -138316,7 +138316,7 @@ MonoBehaviour:
   attachSound: {fileID: 8300000, guid: 225ef679787240041a143b84bb5e0178, type: 3}
   sfxMixerGroup: {fileID: -3187739987882739578, guid: 4740dcfd1e12cc042baf910582ea6dae, type: 2}
   attachVolume: 3.25
-  attachStartTime: 0.48
+  attachStartTime: 0.5
   attachEndTime: 0.611
 --- !u!114 &2017298586
 MonoBehaviour:
@@ -138357,10 +138357,11 @@ MonoBehaviour:
   idleSprite: {fileID: 21300000, guid: cb08a48634e56ec43bc39f511e056aa2, type: 3}
   chargingSprite: {fileID: 21300000, guid: 98546c162e841c44db126b7f3d61bc51, type: 3}
   chargeSpriteThreshold: 0.01
-  cursorSize: 160
+  cursorSize: 128
   wristPivot: {x: 0.3, y: 0.47}
   hotspotPoint: {x: 0.56, y: 0.5}
   canvasSortOrder: 1000
+  flipWhenLeftOfPlayer: 1
   useHookChargeCurve: 0
   baseAngle: 0
   maxPullAngle: 64
