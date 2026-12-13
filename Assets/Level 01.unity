@@ -8384,7 +8384,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!212 &1874049430
 SpriteRenderer:
   serializedVersion: 2
@@ -8477,6 +8477,7 @@ GameObject:
   - component: {fileID: 2017298582}
   - component: {fileID: 2017298584}
   - component: {fileID: 2017298586}
+  - component: {fileID: 2017298587}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -8700,7 +8701,7 @@ MonoBehaviour:
   fullChargeTime: 1
   chargeCurve: 2.8
   chargeDot: {fileID: 1874049431}
-  showChargeDot: 1
+  showChargeDot: 0
   chargeDotOffset: {x: 0.5, y: -0.69}
   chargeColorLow: {r: 0, g: 1, b: 0, a: 1}
   chargeColorMid: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
@@ -8893,11 +8894,46 @@ MonoBehaviour:
   chainSprite: {fileID: 21300000, guid: 5caaab874f9d4083aaede6f7305d4612, type: 3}
   chainScale: 1
   chainTint: {r: 1, g: 1, b: 1, a: 1}
-  cursorNormal: {fileID: 21300000, guid: ab9d35bb1a2345dcbd63c69a22203fc9, type: 3}
-  cursorCharging: {fileID: 21300000, guid: 675393bbe48b443caa8ee961bc82e948, type: 3}
+  cursorNormal: {fileID: 0}
+  cursorCharging: {fileID: 0}
   cursorSortingOrder: 100
   cursorScale: 1.6
   cursorJitterOnCharge: 1
+--- !u!114 &2017298587
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2017298576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d963764940b04d83822d521482916c2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HandCursor
+  idleSprite: {fileID: 21300000, guid: a7619b9e811112646b7dfd0d6c5ab097, type: 3}
+  chargingSprite: {fileID: 21300000, guid: 7f3a0737269617c46a4c0bf58ed8c8e6, type: 3}
+  chargeSpriteThreshold: 0.01
+  cursorSize: 210
+  wristPivot: {x: 0.27, y: 0.447}
+  hotspotPoint: {x: 0.56, y: 0.468}
+  canvasSortOrder: 1000
+  useHookChargeCurve: 0
+  baseAngle: 0
+  maxPullAngle: 38
+  angleStep: 0
+  pullbackOffset: {x: -14, y: 2}
+  shakeStart: 0.72
+  shakePositionPixels: 4.5
+  shakeAngleDegrees: 2.5
+  flashOnFullCharge: 1
+  fullChargeFlashColor: {r: 1, g: 1, b: 1, a: 1}
+  fullChargeFlashIntensity: 0.85
+  fullChargeFlashDuration: 0.14
+  releaseOvershootAngle: -18
+  releaseKickOffset: {x: 10, y: -2}
+  releaseDuration: 0.18
+  flashShader: {fileID: 4800000, guid: 60c3c5867a344021b26b0338bd6bc35f, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

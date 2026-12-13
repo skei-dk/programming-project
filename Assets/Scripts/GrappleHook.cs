@@ -129,6 +129,8 @@ public class GrappleHook : MonoBehaviour
     public LineRenderer HandLine(int i) => hands[i].line;
     public bool IsCharging => hands[0].state == State.Charging || hands[1].state == State.Charging;
     public float Charge => charge;
+    public float ChargeTime01 => IsCharging ? Mathf.Clamp01((Time.time - chargeStart) / Mathf.Max(0.01f, fullChargeTime)) : 0f;
+    public int ThrowCount { get; private set; }
     public Vector3 ChargeDotBaseScale => chargeDotBaseScale;
     public float ChargeDotScaleFactor => scaleChargeDot ? Mathf.Lerp(chargeScaleMin, chargeScaleMax, charge) : 1f;
 
@@ -335,6 +337,7 @@ public class GrappleHook : MonoBehaviour
         Vector2 dir = mouseWorld - rb.position;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up;
         Launch(h, dir, distance);
+        ThrowCount++;
 
         // Sending out a new hand recalls the old hand (and cancels its pull/swing if active, keeping swing momentum)
         if (other.state == State.Flying || other.state == State.Bouncing || other.state == State.Attached)
