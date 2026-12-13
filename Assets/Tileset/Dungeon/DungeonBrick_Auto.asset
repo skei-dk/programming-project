@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 728ba43438ef47aa94399be12da42fa6, type: 3}
+  m_Name: DungeonBrick_Auto
+  m_EditorClassIdentifier: Assembly-CSharp::AutoBrickTile
+  m_Sprite: {fileID: 21300000, guid: 704e3af016b476a429b7951e70316f38, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Transform:
+    e00: 1
+    e01: 0
+    e02: 0
+    e03: 0
+    e10: 0
+    e11: 1
+    e12: 0
+    e13: 0
+    e20: 0
+    e21: 0
+    e22: 1
+    e23: 0
+    e30: 0
+    e31: 0
+    e32: 0
+    e33: 1
+  m_InstancedGameObject: {fileID: 0}
+  m_Flags: 1
+  m_ColliderType: 2
+  middleSprite: {fileID: 21300000, guid: 704e3af016b476a429b7951e70316f38, type: 3}
+  leftEdgeSprite: {fileID: 21300000, guid: 8cc97fed11b0c5642aa47393df261c90, type: 3}
+  rightEdgeSprite: {fileID: 21300000, guid: 93124f24ba96211438cea73ca5ab335a, type: 3}
+  singleSprite: {fileID: 21300000, guid: c0ff0b91346ec554f88c74e9bff49651, type: 3}
+  pillarSprite: {fileID: 21300000, guid: 78d3699418847cc499f8cab02237d0c4, type: 3}
