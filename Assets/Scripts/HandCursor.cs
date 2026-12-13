@@ -246,9 +246,15 @@ public class HandCursor : MonoBehaviour
             : idleSprite;
         handImage.sprite = activeSprite;
 
-        // Apply live-tunable size & pivot
+        // Apply live-tunable size & pivot (preserving sprite aspect ratio so non-square sprites align 1:1 with pivot/hotspot)
+        float aspect = activeSprite != null && activeSprite.rect.height > 0f
+            ? activeSprite.rect.width / activeSprite.rect.height
+            : 1f;
+        Vector2 rectSize = aspect >= 1f
+            ? new Vector2(cursorSize, cursorSize / aspect)
+            : new Vector2(cursorSize * aspect, cursorSize);
         cursorRect.pivot = wristPivot;
-        cursorRect.sizeDelta = new Vector2(cursorSize, cursorSize);
+        cursorRect.sizeDelta = rectSize;
 
         float totalAngle = baseAngle + animAngleOffset + shakeAng;
         if (angleStep > 0.01f)
@@ -257,7 +263,7 @@ public class HandCursor : MonoBehaviour
         // Place wrist so that hotspotPoint (palm/grip) aligns with the mouse pointer at rest
         Vector2 mouseScreen = Mouse.current.position.ReadValue();
         RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, mouseScreen, null, out Vector2 localMouse);
-        Vector2 wristToHotspot = Rotate((hotspotPoint - wristPivot) * cursorSize, baseAngle);
+        Vector2 wristToHotspot = Rotate(Vector2.Scale(hotspotPoint - wristPivot, rectSize), baseAngle);
         cursorRect.anchoredPosition = localMouse - wristToHotspot + animPosOffset + shakePos;
         cursorRect.localRotation = Quaternion.Euler(0f, 0f, totalAngle);
 
