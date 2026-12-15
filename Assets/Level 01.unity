@@ -138142,7 +138142,7 @@ MonoBehaviour:
   minDistance: 0
   maxDistance: 9
   fullChargeTime: 1
-  chargeCurve: 2.8
+  chargeCurve: 1.8
   chargeDot: {fileID: 1874049431}
   showChargeDot: 0
   chargeDotOffset: {x: 0.5, y: -0.69}
@@ -138315,7 +138315,7 @@ MonoBehaviour:
   ceilingCheckDistance: 0.25
   attachSound: {fileID: 8300000, guid: 225ef679787240041a143b84bb5e0178, type: 3}
   sfxMixerGroup: {fileID: -3187739987882739578, guid: 4740dcfd1e12cc042baf910582ea6dae, type: 2}
-  attachVolume: 3.25
+  attachVolume: 1.21
   attachStartTime: 0.5
   attachEndTime: 0.611
 --- !u!114 &2017298586
@@ -138357,7 +138357,7 @@ MonoBehaviour:
   idleSprite: {fileID: 21300000, guid: cb08a48634e56ec43bc39f511e056aa2, type: 3}
   chargingSprite: {fileID: 21300000, guid: 98546c162e841c44db126b7f3d61bc51, type: 3}
   chargeSpriteThreshold: 0.01
-  cursorSize: 128
+  cursorSize: 120
   wristPivot: {x: 0.3, y: 0.47}
   hotspotPoint: {x: 0.56, y: 0.5}
   canvasSortOrder: 1000
@@ -138401,6 +138401,9 @@ MonoBehaviour:
   releaseOvershootAngle: -18
   releaseKickOffset: {x: 10, y: -2}
   releaseDuration: 0.18
+  showAimDebugDot: 0
+  aimDebugDotSize: 8
+  aimDebugDotColor: {r: 1, g: 0, b: 0, a: 1}
   flashShader: {fileID: 4800000, guid: 60c3c5867a344021b26b0338bd6bc35f, type: 3}
 --- !u!1001 &2060095203
 PrefabInstance:

@@ -70,6 +70,14 @@ public class HandCursor : MonoBehaviour
     // releaseDuration: seconds for the throw whip + settle back to rest.
     [Min(0.02f)] public float releaseDuration = 0.18f;
 
+    [Header("Debug")]
+    // showAimDebugDot: show a small dot at the exact aim point (palm center) to verify alignment live.
+    public bool showAimDebugDot = true;
+    // aimDebugDotSize: size of the debug aim dot in 1080p reference pixels.
+    [Range(2f, 30f)] public float aimDebugDotSize = 8f;
+    // aimDebugDotColor: color of the debug aim dot.
+    public Color aimDebugDotColor = Color.red;
+
     [HideInInspector] public Shader flashShader;
 
     GrappleHook hook;
@@ -79,6 +87,20 @@ public class HandCursor : MonoBehaviour
     Image handImage;
     Image flashImage;
     Material flashMaterial;
+    RectTransform debugDotRect;
+    Image debugDotImage;
+
+    Vector2 currentAimScreenPos;
+    bool hasAimScreenPos;
+
+    // Returns the current screen-space position of the palm center (hotspotPoint),
+    // including live rotation, pullback, and flip while charging.
+    public Vector2 GetAimScreenPosition()
+    {
+        if (hasAimScreenPos && cursorCanvas != null && cursorCanvas.enabled && handImage != null && handImage.enabled)
+            return currentAimScreenPos;
+        return Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+    }
 
     bool wasCharging;
     bool flashedThisCharge;
@@ -145,6 +167,19 @@ public class HandCursor : MonoBehaviour
             flashImage.material = flashMaterial;
         }
         flashImage.enabled = false;
+
+        // Debug dot rendered on top of the hand at the exact live aim point
+        var dotGo = new GameObject("AimDebugDot");
+        dotGo.transform.SetParent(canvasGo.transform, false);
+        debugDotRect = dotGo.AddComponent<RectTransform>();
+        debugDotRect.anchorMin = debugDotRect.anchorMax = new Vector2(0.5f, 0.5f);
+        debugDotRect.pivot = new Vector2(0.5f, 0.5f);
+        debugDotRect.sizeDelta = new Vector2(aimDebugDotSize, aimDebugDotSize);
+
+        debugDotImage = dotGo.AddComponent<Image>();
+        debugDotImage.raycastTarget = false;
+        debugDotImage.color = aimDebugDotColor;
+        debugDotImage.enabled = showAimDebugDot;
     }
 
     void LateUpdate()
@@ -162,6 +197,8 @@ public class HandCursor : MonoBehaviour
         if (idleSprite == null)
         {
             handImage.enabled = false;
+            if (debugDotImage != null) debugDotImage.enabled = false;
+            hasAimScreenPos = false;
             Cursor.visible = true;
             return;
         }
@@ -282,6 +319,24 @@ public class HandCursor : MonoBehaviour
         cursorRect.localScale = new Vector3(dirSign, 1f, 1f);
         cursorRect.anchoredPosition = localMouse - wristToHotspot + mirroredAnimPos + shakePos;
         cursorRect.localRotation = Quaternion.Euler(0f, 0f, totalAngle * dirSign);
+
+        // Compute the live screen-space position of the palm center (hotspotPoint) after rotation/pullback
+        Vector2 localHotspot = Vector2.Scale(hotspotPoint - wristPivot, rectSize);
+        Vector3 aimScreen3 = cursorRect.TransformPoint(new Vector3(localHotspot.x, localHotspot.y, 0f));
+        currentAimScreenPos = new Vector2(aimScreen3.x, aimScreen3.y);
+        hasAimScreenPos = true;
+
+        // Update debug aim dot at the exact aim position
+        if (debugDotImage != null)
+        {
+            debugDotImage.enabled = showAimDebugDot;
+            if (showAimDebugDot)
+            {
+                debugDotRect.sizeDelta = new Vector2(aimDebugDotSize, aimDebugDotSize);
+                debugDotRect.position = new Vector3(currentAimScreenPos.x, currentAimScreenPos.y, 0f);
+                debugDotImage.color = aimDebugDotColor;
+            }
+        }
 
         // Update 100% charge flash overlay
         if (flashTimer > 0f)

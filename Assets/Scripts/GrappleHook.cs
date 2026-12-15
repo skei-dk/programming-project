@@ -136,6 +136,7 @@ public class GrappleHook : MonoBehaviour
 
     PlayerMovement player;
     WallHang wallHang;
+    HandCursor handCursor;
     Rigidbody2D rb;
     SpriteRenderer sr;
     SpriteRenderer chargeDotRenderer;
@@ -159,6 +160,7 @@ public class GrappleHook : MonoBehaviour
     {
         player = GetComponent<PlayerMovement>();
         wallHang = GetComponent<WallHang>();
+        handCursor = GetComponent<HandCursor>();
         rb = GetComponent<Rigidbody2D>();
         sr = GetComponent<SpriteRenderer>();
         LineRenderer line = GetComponent<LineRenderer>();
@@ -329,11 +331,18 @@ public class GrappleHook : MonoBehaviour
         charge = 0f;
     }
 
+    Vector2 GetAimScreenPosition()
+    {
+        if (handCursor != null && handCursor.isActiveAndEnabled)
+            return handCursor.GetAimScreenPosition();
+        return Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+    }
+
     void Throw(Hand h, Hand other)
     {
         float distance = Mathf.Lerp(minDistance, maxDistance, charge);
         if (closeGrabDistance > 0f) distance = Mathf.Max(distance, closeGrabDistance);
-        Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+        Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(GetAimScreenPosition());
         Vector2 dir = mouseWorld - rb.position;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up;
         Launch(h, dir, distance);
@@ -669,7 +678,7 @@ public class GrappleHook : MonoBehaviour
             {
                 if (Camera.main != null)
                 {
-                    Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
+                    Vector2 mouseWorld = Camera.main.ScreenToWorldPoint(GetAimScreenPosition());
                     Vector2 jitter = Vector2.zero;
                     if (charge > chargeJitterStart && chargeJitterStrength > 0f)
                     {
