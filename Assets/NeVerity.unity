@@ -1412,6 +1412,8 @@ MonoBehaviour:
   swingReleaseKeepsMomentum: 1
   swingDotSize: 0.25
   swingDotColor: {r: 0, g: 1, b: 1, a: 1}
+  bounceSound: {fileID: 8300000, guid: a3b8c0651bc3a2246baad5cd3665e2f5, type: 3}
+  bounceVolume: 1
 --- !u!120 &2017298584
 LineRenderer:
   serializedVersion: 3
@@ -1560,6 +1562,7 @@ MonoBehaviour:
   handFlying: {fileID: 21300000, guid: a059ef3d2fd14598823878e95662cef3, type: 3}
   handGrabbed: {fileID: 21300000, guid: 396f043b44d84b8b905b60b08965d259, type: 3}
   handReturning: {fileID: 21300000, guid: 5339e6c02a8b44beaedb8a9c64b47587, type: 3}
+  handBounced: {fileID: 21300000, guid: e4c7a91b3d284f60a1b5c8d9e2f34567, type: 3}
   handSortingOrder: 12
   chainSprite: {fileID: 21300000, guid: 5caaab874f9d4083aaede6f7305d4612, type: 3}
   chainScale: 1

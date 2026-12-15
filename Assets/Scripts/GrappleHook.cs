@@ -105,6 +105,12 @@ public class GrappleHook : MonoBehaviour
     // swingDotColor: color of the feedback dot.
     public Color swingDotColor = Color.cyan;
 
+    [Header("Audio")]
+    // bounceSound: sound played when the hook bounces off a surface.
+    public AudioClip bounceSound;
+    // bounceVolume: playback volume of bounceSound (0..1).
+    [Range(0f, 1f)] public float bounceVolume = 1f;
+
     enum State { Idle, Charging, Flying, Bouncing, Returning, Attached }
 
     // One hand: 0 = LMB, 1 = RMB
@@ -116,17 +122,21 @@ public class GrappleHook : MonoBehaviour
         public Vector2 pos, dir, hookPoint, hookNormal;
         public float throwDistance, traveled, returnSpeed;
         public bool allowWallHang = true;
+        public bool bounced;
     }
 
     readonly Hand[] hands = { new Hand(), new Hand() };
 
-    // Read-only info for HookVisuals (hand sprites, chain, cursor); does not change the hook logic
+    // Read-only info for HookVisuals (hand sprites, chain, cursor, bounce sparks); does not change the hook logic
     public int HandCount => hands.Length;
     public bool IsHandOut(int i) => hands[i].state != State.Idle && hands[i].state != State.Charging;
     public bool IsHandGrabbing(int i) => hands[i].state == State.Attached;
     public bool IsHandReturning(int i) => hands[i].state == State.Returning;
+    public bool IsHandBounced(int i) => hands[i].bounced;
     public Vector2 HandPosition(int i) => hands[i].pos;
     public LineRenderer HandLine(int i) => hands[i].line;
+    public LayerMask HookLayer => hookLayer;
+    public event System.Action<Vector2, Vector2> OnHookBounced;
     public bool IsCharging => hands[0].state == State.Charging || hands[1].state == State.Charging;
     public float Charge => charge;
     public float ChargeTime01 => IsCharging ? Mathf.Clamp01((Time.time - chargeStart) / Mathf.Max(0.01f, fullChargeTime)) : 0f;
@@ -137,6 +147,7 @@ public class GrappleHook : MonoBehaviour
     PlayerMovement player;
     WallHang wallHang;
     HandCursor handCursor;
+    AudioSource audioSource;
     Rigidbody2D rb;
     SpriteRenderer sr;
     SpriteRenderer chargeDotRenderer;
@@ -161,6 +172,13 @@ public class GrappleHook : MonoBehaviour
         player = GetComponent<PlayerMovement>();
         wallHang = GetComponent<WallHang>();
         handCursor = GetComponent<HandCursor>();
+        audioSource = GetComponent<AudioSource>();
+        if (audioSource == null)
+        {
+            audioSource = gameObject.AddComponent<AudioSource>();
+            audioSource.playOnAwake = false;
+            audioSource.spatialBlend = 0f;
+        }
         rb = GetComponent<Rigidbody2D>();
         sr = GetComponent<SpriteRenderer>();
         LineRenderer line = GetComponent<LineRenderer>();
@@ -246,7 +264,11 @@ public class GrappleHook : MonoBehaviour
                 case State.Returning:
                     h.returnSpeed += Mathf.Max(0f, returnAcceleration) * dt;
                     h.pos = Vector2.MoveTowards(h.pos, rb.position, Mathf.Max(0.1f, h.returnSpeed) * dt);
-                    if (Vector2.Distance(h.pos, rb.position) < 0.1f) h.state = State.Idle;
+                    if (Vector2.Distance(h.pos, rb.position) < 0.1f)
+                    {
+                        h.state = State.Idle;
+                        h.bounced = false;
+                    }
                     break;
             }
         }
@@ -362,6 +384,7 @@ public class GrappleHook : MonoBehaviour
         h.throwDistance = distance;
         h.pos = rb.position;
         h.traveled = 0f;
+        h.bounced = false;
         h.state = State.Flying;
     }
 
@@ -524,7 +547,11 @@ public class GrappleHook : MonoBehaviour
         float side = Mathf.Abs(normal.x) > 0.1f ? Mathf.Sign(normal.x) : -Mathf.Sign(h.dir.x);
         h.dir = new Vector2(side, 1f).normalized;
         h.traveled = 0f;
+        h.bounced = true;
         h.state = State.Bouncing;
+        if (bounceSound != null && audioSource != null)
+            audioSource.PlayOneShot(bounceSound, bounceVolume);
+        OnHookBounced?.Invoke(h.pos, normal);
     }
 
     public void CancelHook()
@@ -533,7 +560,10 @@ public class GrappleHook : MonoBehaviour
         pulling = false;
         Unlock();
         foreach (var h in hands)
+        {
             h.state = State.Idle;
+            h.bounced = false;
+        }
         UpdateVisuals();
     }
 
